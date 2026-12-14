@@ -594,7 +594,7 @@ public class MainActivity extends Activity {
 
     private void present(android.app.Dialog d, LinearLayout card, boolean keyboard) {
         int screenW = root.getWidth() > 0 ? root.getWidth() : getResources().getDisplayMetrics().widthPixels;
-        ScrollView sv = new ScrollView(this);
+        ScrollView sv = capScroll();
         sv.setVerticalScrollBarEnabled(false);
         sv.setFillViewport(false);
         sv.addView(card, new ScrollView.LayoutParams(-1, -2));
@@ -1002,7 +1002,7 @@ public class MainActivity extends Activity {
             b.setLayoutParams(lp);
             card.addView(b);
         }
-        ScrollView sv = new ScrollView(this);
+        ScrollView sv = capScroll();
         sv.setVerticalScrollBarEnabled(false);
         sv.addView(card, new ScrollView.LayoutParams(-1, -2));
         d.setContentView(sv);
@@ -1067,11 +1067,24 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    /** Scroll container whose height is capped at ~92% of the window, so tall dialogs scroll (landscape / short screens). */
+    private ScrollView capScroll() {
+        final int max = (int) ((root.getHeight() > 0 ? root.getHeight() : getResources().getDisplayMetrics().heightPixels) * 0.92f);
+        ScrollView sv = new ScrollView(this) {
+            @Override protected void onMeasure(int w, int h) {
+                super.onMeasure(w, MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST));
+            }
+        };
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setClipToPadding(false);
+        return sv;
+    }
+
     private LinearLayout section(LinearLayout parent, String title, View control) {
-        TextView t = text(title, 13, C_MUTED, false);
+        TextView t = text(title, 12, C_MUTED, false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(18);
-        lp.bottomMargin = dp(8);
+        lp.topMargin = dp(10);
+        lp.bottomMargin = dp(5);
         parent.addView(t, lp);
         parent.addView(control, new LinearLayout.LayoutParams(-1, -2));
         return parent;
@@ -1085,8 +1098,8 @@ public class MainActivity extends Activity {
         box.setPadding(dp(4), dp(4), dp(4), dp(4));
         for (int i = 0; i < labels.length; i++) {
             final int idx = i;
-            TextView t = chip(labels[i], 0, 44, 15, null);
-            t.setLayoutParams(new LinearLayout.LayoutParams(0, dp(44), 1f));
+            TextView t = chip(labels[i], 0, 38, 14, null);
+            t.setLayoutParams(new LinearLayout.LayoutParams(0, dp(38), 1f));
             t.setBackground(chipBg(Color.TRANSPARENT, C_ACCENT, 11));
             t.setSelected(i == selected);
             t.setOnClickListener(v -> {
@@ -1110,14 +1123,14 @@ public class MainActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         card.setBackground(shape(C_CARD, 22, 0, 0));
-        card.setPadding(dp(22), dp(18), dp(22), dp(20));
+        card.setPadding(dp(18), dp(10), dp(18), dp(12));
 
         // header
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("⚙  " + getString(R.string.settings_title), 20, Color.WHITE, true);
+        TextView title = text("⚙  " + getString(R.string.settings_title), 18, Color.WHITE, true);
         head.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView close = chip("✕", dp(44), 44, 18, v -> d.dismiss());
+        TextView close = chip("✕", dp(38), 38, 16, v -> d.dismiss());
         close.setBackground(chipBg(Color.TRANSPARENT, C_ACCENT, 22));
         head.addView(close);
         card.addView(head, new LinearLayout.LayoutParams(-1, -2));
@@ -1125,29 +1138,29 @@ public class MainActivity extends Activity {
         // player sync
         LinearLayout syncBox = new LinearLayout(this);
         syncBox.setOrientation(LinearLayout.VERTICAL);
-        TextView st = text(syncStatus(), 14, sync.active() ? 0xFF76FF03 : C_TEXT, false);
+        TextView st = text(syncStatus(), 13, sync.active() ? 0xFF76FF03 : C_TEXT, false);
         syncBox.addView(st, new LinearLayout.LayoutParams(-1, -2));
         final boolean syncOn = sync.active() || sync.isWanted();
-        TextView sb = chip(getString(syncOn ? R.string.sync_stop : R.string.sync_connect), -1, 46, 15, v -> {
+        TextView sb = chip(getString(syncOn ? R.string.sync_stop : R.string.sync_connect), -1, 38, 14, v -> {
             d.dismiss();
             if (syncOn) stopSync(); else startSync();
         });
         sb.setBackground(chipBg(syncOn ? C_FIELD : C_ACCENT, C_ACCENT, 12));
-        LinearLayout.LayoutParams sbl = new LinearLayout.LayoutParams(-1, dp(46));
-        sbl.topMargin = dp(10);
+        LinearLayout.LayoutParams sbl = new LinearLayout.LayoutParams(-1, dp(38));
+        sbl.topMargin = dp(6);
         syncBox.addView(sb, sbl);
         section(card, getString(R.string.sync_title), syncBox);
 
         // font size  [ − | 100% | + ]
-        final TextView sizeV = text(scale + "%", 18, Color.WHITE, true);
+        final TextView sizeV = text(scale + "%", 16, Color.WHITE, true);
         sizeV.setGravity(Gravity.CENTER);
         LinearLayout stepper = new LinearLayout(this);
         stepper.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         stepper.setGravity(Gravity.CENTER_VERTICAL);
         stepper.setBackground(shape(C_FIELD, 14, 0, 0));
-        stepper.setPadding(dp(4), dp(4), dp(4), dp(4));
-        TextView minus = chip("−", dp(64), 44, 22, v -> changeScale(-10, sizeV));
-        TextView plus = chip("+", dp(64), 44, 22, v -> changeScale(10, sizeV));
+        stepper.setPadding(dp(3), dp(3), dp(3), dp(3));
+        TextView minus = chip("−", dp(56), 38, 20, v -> changeScale(-10, sizeV));
+        TextView plus = chip("+", dp(56), 38, 20, v -> changeScale(10, sizeV));
         minus.setBackground(chipBg(Color.TRANSPARENT, C_ACCENT, 11));
         plus.setBackground(chipBg(Color.TRANSPARENT, C_ACCENT, 11));
         stepper.addView(minus);
@@ -1157,13 +1170,13 @@ public class MainActivity extends Activity {
 
         // colour swatches
         int avail = dialogW - dp(44);
-        int sw = Math.min(dp(44), (avail - COLORS.length * dp(10)) / COLORS.length);
+        int sw = Math.min(dp(36), (avail - COLORS.length * dp(10)) / COLORS.length);
         LinearLayout colors = new LinearLayout(this);
         colors.setGravity(Gravity.CENTER_VERTICAL);
         final List<TextView> swatches = new ArrayList<>();
         for (int i = 0; i < COLORS.length; i++) {
             final int c = COLORS[i];
-            final TextView s = chip("", sw, 44, 18, null);
+            final TextView s = chip("", sw, 36, 16, null);
             s.setLayoutParams(lpMargin(sw, sw, 0, 0, dp(10), 0));
             s.setMinWidth(0); s.setMinHeight(0); s.setPadding(0, 0, 0, 0);
             s.setTextColor(0xFF111111);
@@ -1204,7 +1217,7 @@ public class MainActivity extends Activity {
                 }));
 
         // file encoding (for files whose letters look broken)
-        TextView encB = chip(Srt.encodingLabel(prefs.getString("enc", "auto")), -1, 46, 15, v -> { d.dismiss(); showEncodingPicker(); });
+        TextView encB = chip(Srt.encodingLabel(prefs.getString("enc", "auto")), -1, 38, 14, v -> { d.dismiss(); showEncodingPicker(); });
         encB.setBackground(chipBg(C_FIELD, C_ACCENT, 12));
         section(card, getString(R.string.encoding), encB);
 
@@ -1214,7 +1227,7 @@ public class MainActivity extends Activity {
                     + "  ·  " + getString(R.string.reversed) + ": " + (info.reversed ? "✔" : "✘")
                     + (info.ltrFix ? "  (" + getString(R.string.fixed) + ")" : ""), 12, C_MUTED, false);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.topMargin = dp(14);
+            lp.topMargin = dp(8);
             card.addView(langV, lp);
         }
 
@@ -1222,21 +1235,22 @@ public class MainActivity extends Activity {
         View line = new View(this);
         line.setBackgroundColor(0x22FFFFFF);
         LinearLayout.LayoutParams lpl = new LinearLayout.LayoutParams(-1, dp(1));
-        lpl.topMargin = dp(18); lpl.bottomMargin = dp(14);
+        lpl.topMargin = dp(10); lpl.bottomMargin = dp(8);
         card.addView(line, lpl);
 
         LinearLayout foot = new LinearLayout(this);
         foot.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         foot.setGravity(Gravity.CENTER_VERTICAL);
         foot.addView(text("v" + BuildConfig.VERSION_NAME, 14, C_MUTED, false), new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView upd = chip(getString(R.string.check_updates), -2, 44, 15, v -> updater.check(true));
-        upd.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(44)));
-        upd.setPadding(dp(18), 0, dp(18), 0);
+        TextView upd = chip(getString(R.string.check_updates), -2, 38, 14, v -> updater.check(true));
+        upd.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(38)));
+        upd.setPadding(dp(14), 0, dp(14), 0);
         upd.setBackground(chipBg(C_FIELD, C_ACCENT, 12));
         foot.addView(upd);
         card.addView(foot, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(new View(this), new LinearLayout.LayoutParams(-1, dp(28)));    // breathing room so the last row clears the screen edge when scrolled
 
-        ScrollView sv = new ScrollView(this);
+        ScrollView sv = capScroll();
         sv.setVerticalScrollBarEnabled(false);
         sv.addView(card, new ScrollView.LayoutParams(-1, -2));
         d.setContentView(sv);
