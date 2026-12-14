@@ -50,6 +50,8 @@
     <string name="save">حفظ</string>
     <string name="os_bad_login">المفتاح أو بيانات الدخول غير صحيحة — راجع حساب OpenSubtitles</string>
     <string name="os_need_login">الموقع رفض الطلب بدون تسجيل دخول — افتح 👤 وأضف اسم المستخدم وكلمة السر (من opensubtitles.com)</string>
+    <string name="os_busy">خادم OpenSubtitles مشغول أو رفض الطلب مؤقتًا. جرّب بعد شوي.</string>
+    <string name="os_busy_hint">إذا تكرر الخطأ: افتح 👤 وأضف اسم المستخدم وكلمة السر، لأن التنزيل بدون حساب قد لا يكون مسموحًا.</string>
     <string name="os_quota">انتهت حصة التنزيل اليومية لحسابك</string>
     <string name="os_rate">طلبات كثيرة، جرّب بعد شوي</string>
     <string name="os_net">تعذّر الاتصال بالإنترنت</string>

@@ -528,7 +528,10 @@ public class MainActivity extends Activity {
 
     private String explain(Exception e) {
         if (e instanceof OpenSubs.Err) {
-            int c = ((OpenSubs.Err) e).code;
+            OpenSubs.Err oe = (OpenSubs.Err) e;
+            int c = oe.code;
+            if (c == 502 || c == 503 || c == 504)
+                return getString(R.string.os_busy) + " [" + c + " · " + oe.step + "]" + (subs.hasLogin() ? "" : "\n" + getString(R.string.os_busy_hint));
             if ((c == 401 || c == 403 || c == 406) && !subs.hasLogin()) return getString(R.string.os_need_login);
             if (c == 401 || c == 403) return getString(R.string.os_bad_login);
             if (c == 406) return getString(R.string.os_quota);

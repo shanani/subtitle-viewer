@@ -30,6 +30,7 @@ final class OpenSubs {
 
     static final class Err extends Exception {
         final int code;
+        String step = "";          // which request failed: search / download request / file
         Err(int code, String msg) { super(msg); this.code = code; }
     }
 
@@ -57,7 +58,7 @@ final class OpenSubs {
         if (langs != null && !langs.isEmpty()) u.append("languages=").append(langs).append('&');
         u.append("order_by=download_count&query=")
                 .append(URLEncoder.encode(query.toLowerCase(Locale.ROOT).trim(), "UTF-8"));
-        JSONObject r = new JSONObject(new String(request("GET", u.toString(), null, null), "UTF-8"));
+        JSONObject r = new JSONObject(new String(req("search", "GET", u.toString(), null, null, true), "UTF-8"));
         JSONArray data = r.optJSONArray("data");
         List<Item> out = new ArrayList<>();
         for (int i = 0; data != null && i < data.length() && out.size() < 40; i++) {
@@ -86,16 +87,16 @@ final class OpenSubs {
         JSONObject body = new JSONObject().put("file_id", fileId).put("sub_format", "srt");
         JSONObject r;
         try {
-            r = new JSONObject(new String(request("POST", "https://" + base() + "/api/v1/download", body.toString(), token()), "UTF-8"));
+            r = new JSONObject(new String(req("download", "POST", "https://" + base() + "/api/v1/download", body.toString(), token(), true), "UTF-8"));
         } catch (Err e) {
             if (e.code != 401 || !hasLogin()) throw e;
             prefs.edit().remove("osToken").remove("osTokenT").apply();       // token expired: log in again once
-            r = new JSONObject(new String(request("POST", "https://" + base() + "/api/v1/download", body.toString(), token()), "UTF-8"));
+            r = new JSONObject(new String(req("download", "POST", "https://" + base() + "/api/v1/download", body.toString(), token(), true), "UTF-8"));
         }
         String link = r.optString("link", "");
         if (link.isEmpty()) throw new Err(0, r.optString("message", "no download link"));
         nameOut[0] = r.optString("file_name", "subtitle.srt");
-        return request("GET", link, null, null);
+        return req("file", "GET", link, null, null, false);     // file host: no API key / token sent
     }
 
     private String base() {
@@ -109,7 +110,7 @@ final class OpenSubs {
         if (!t.isEmpty() && System.currentTimeMillis() - when < TOKEN_TTL_MS) return t;
         if (!hasLogin()) return null;          // anonymous: API key only
         JSONObject body = new JSONObject().put("username", prefs.getString("osUser", "")).put("password", prefs.getString("osPass", ""));
-        JSONObject r = new JSONObject(new String(request("POST", "https://" + HOST + "/api/v1/login", body.toString(), null), "UTF-8"));
+        JSONObject r = new JSONObject(new String(req("login", "POST", "https://" + HOST + "/api/v1/login", body.toString(), null, true), "UTF-8"));
         t = r.optString("token", "");
         if (t.isEmpty()) throw new Err(401, "login failed");
         String b = r.optString("base_url", "");
@@ -118,14 +119,29 @@ final class OpenSubs {
     }
 
     // ---------- http ----------
-    private byte[] request(String method, String url, String body, String bearer) throws Exception {
+    private byte[] req(String step, String method, String url, String body, String bearer, boolean api) throws Exception {
+        Err last = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                return request(method, url, body, bearer, api);
+            } catch (Err e) {
+                e.step = step;
+                last = e;
+                if (e.code != 502 && e.code != 503 && e.code != 504) throw e;     // only retry "server busy"
+                try { Thread.sleep(1500L * (attempt + 1)); } catch (InterruptedException ie) { throw e; }
+            }
+        }
+        throw last;
+    }
+
+    private byte[] request(String method, String url, String body, String bearer, boolean api) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setRequestMethod(method);
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
-        c.setRequestProperty("Api-Key", key());
         c.setRequestProperty("User-Agent", "SubtitleViewer v" + BuildConfig.VERSION_NAME);
-        c.setRequestProperty("Accept", "application/json, */*");
+        c.setRequestProperty("Accept", api ? "application/json, */*" : "*/*");
+        if (api) c.setRequestProperty("Api-Key", key());
         if (bearer != null) c.setRequestProperty("Authorization", "Bearer " + bearer);
         if (body != null) {
             c.setDoOutput(true);
