@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>عارض الترجمة</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  [hidden]{display:none!important}
+  html,body{height:100%;background:#000;color:#fff;overflow:hidden;
+    font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",Arial,sans-serif;-webkit-user-select:none;user-select:none}
+  #stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    padding:max(2vh,env(safe-area-inset-top)) max(2vw,env(safe-area-inset-right))
+            max(2vh,env(safe-area-inset-bottom)) max(2vw,env(safe-area-inset-left))}
+  #sub{width:100%;text-align:center;line-height:1.25;font-weight:600;white-space:pre-line;overflow-wrap:normal}
+  #sub.hint{font-size:5vmin!important;color:#777;font-weight:400}
+  #ui{position:fixed;inset:0;pointer-events:none;transition:opacity .3s}
+  #ui.hide{opacity:0}
+  #ui.hide *{pointer-events:none!important}
+  .panel{pointer-events:auto;position:absolute;left:0;right:0;display:flex;flex-wrap:wrap;
+    gap:8px;align-items:center;padding:10px 14px;background:rgba(25,25,25,.88)}
+  #top{top:0;padding-top:max(10px,env(safe-area-inset-top))}
+  #bar{bottom:0;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}
+  .grp{display:flex;gap:4px;align-items:center}
+  .spacer{flex:1}
+  button,.btn{background:#333;color:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:16px;cursor:pointer;font-family:inherit}
+  button:active,.btn:active{background:#555}
+  #fname{color:#aaa;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40vw}
+  #seek{flex:1;min-width:100px}
+  .val{min-width:56px;text-align:center;font-variant-numeric:tabular-nums}
+  input[type=color]{width:44px;height:36px;border:0;background:none;cursor:pointer}
+  .time{font-variant-numeric:tabular-nums;font-size:14px;color:#ccc}
+  html,body{touch-action:manipulation}
+  .badge{position:fixed;top:50%;transform:translateY(-50%);pointer-events:none;opacity:0;transition:opacity .25s;
+    background:rgba(255,255,255,.15);color:#fff;border-radius:999px;padding:18px 22px;font-size:22px;font-weight:600;direction:ltr}
+  .badge.on{opacity:1}
+  #seekL{left:6vw} #seekR{right:6vw}
+  #flash{left:50%;transform:translate(-50%,-50%);font-size:34px;padding:18px 24px}
+</style>
+</head>
+<body>
+<div id="stage"><div id="sub" class="hint" dir="rtl">اختر ملف SRT للبدء</div></div>
+<div class="badge" id="seekL"></div><div class="badge" id="seekR"></div><div class="badge" id="flash"></div>
+<div id="ui">
+  <div class="panel" id="top">
+    <div class="row">
+      <label class="btn">📂 اختر ملف SRT<input type="file" id="file" accept=".srt,text/plain" hidden></label>
+      <span id="fname"></span>
+      <span class="spacer"></span>
+      <button id="gear" title="الإعدادات">⚙</button>
+      <button id="fsBtn" title="ملء الشاشة">⛶</button>
+    </div>
+    <div class="row" id="settings" hidden>
+      <div class="grp">حجم الخط:
+        <button data-size="-10">−</button><span class="val" id="sizeV"></span><button data-size="10">+</button>
+      </div>
+      <div class="grp">لون الخط: <input type="color" id="color"></div>
+      <div class="grp">اتجاه النص:
+        <select id="dirSel" style="font-size:16px;padding:6px;border-radius:8px;background:#333;color:#fff;border:0">
+          <option value="auto">تلقائي</option><option value="rtl">RTL (عربي)</option><option value="ltr">LTR (English)</option>
+        </select>
+      </div>
+      <div class="grp">إصلاح الترقيم المعكوس:
+        <select id="fixSel" style="font-size:16px;padding:6px;border-radius:8px;background:#333;color:#fff;border:0">
+          <option value="auto">تلقائي</option><option value="on">تشغيل</option><option value="off">إيقاف</option>
+        </select>
+      </div>
+      <span class="time" id="langV"></span>
+    </div>
+  </div>
+  <div class="panel" id="bar" dir="ltr">
+    <div class="row">
+      <button id="restart" title="من البداية">⏮</button>
+      <button id="play">▶</button>
+      <span class="time" id="cur">0:00:00</span>
+      <input type="range" id="seek" min="0" max="0" step="0.1" value="0">
+      <span class="time" id="dur">0:00:00</span>
+    </div>
+    <div class="row" style="justify-content:center">
+      <span class="time">Subtitles earlier</span>
+      <button data-off="-2">−2</button>
+      <button data-off="-0.5">−0.5</button>
+      <span class="val" id="offV">0.0s</span>
+      <button data-off="0.5">+0.5</button>
+      <button data-off="2">+2</button>
+      <span class="time">later</span>
+      <button id="offReset">0</button>
+    </div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const stage=$('stage'), sub=$('sub'), ui=$('ui'), seekEl=$('seek');
+const LH = 1.25;
+const S = { scale: 100, color: '#ffffff', dir: 'auto', fix: 'auto' };
+try { Object.assign(S, JSON.parse(localStorage.getItem('srtViewer2') || '{}')); } catch {}
+const save = () => { try { localStorage.setItem('srtViewer2', JSON.stringify(S)); } catch {} };
+
+let cues = [], dur = 0, offset = 0, baseFs = 40, fileDir = 'ltr', fileLang = 'en';
+let playing = false, base = 0, t0 = 0, dragging = false, curIdx = -2;
+const now = () => playing ? base + (performance.now() - t0) / 1000 : base;
+
+// ---------- SRT ----------
+const RE = /(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})/;
+const ts = (m, i) => (+m[i]) * 3600 + (+m[i+1]) * 60 + (+m[i+2]) + (+m[i+3].padEnd(3, '0')) / 1000;
+function parseSRT(txt){
+  txt = txt.replace(/^﻿/, '').replace(/\r/g, '');
+  const out = [];
+  for (const block of txt.split(/\n\s*\n/)) {
+    const lines = block.split('\n');
+    const i = lines.findIndex(l => RE.test(l));
+    if (i < 0) continue;
+    const m = lines[i].match(RE);
+    const tl = lines.slice(i + 1).map(l => l.replace(/<[^>]+>/g, '').replace(/\{\\[^}]*\}/g, '').trim()).filter(Boolean);
+    if (!tl.length) continue;
+    out.push({ s: ts(m, 1), e: ts(m, 5), lines: tl });
+  }
+  return out.sort((a, b) => a.s - b.s);
+}
+function decode(buf){
+  const b = new Uint8Array(buf);
+  if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder('utf-16le').decode(buf);
+  if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder('utf-16be').decode(buf);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch { return new TextDecoder('windows-1256').decode(buf); }
+}
+let curName = '';
+function loadText(name, text){
+  cues = parseSRT(text);
+  if (!cues.length) { sub.className = 'hint'; sub.textContent = 'لم يتم العثور على ترجمة في الملف'; return false; }
+  curName = name;
+  $('fname').textContent = name;
+  dur = cues[cues.length - 1].e + 2;
+  seekEl.max = dur; $('dur').textContent = fmt(dur);
+  detectLang(); detectReversed(); prepare();
+  sub.classList.remove('hint');
+  computeBase();
+  sub.textContent = '';
+  // restore position + timing if this is the same file
+  let pos = null;
+  try { pos = JSON.parse(localStorage.getItem('srtPos') || 'null'); } catch {}
+  const same = pos && pos.name === name;
+  offset = same ? (+pos.offset || 0) : 0; showOffset();
+  pause(); seek(same ? (+pos.t || 0) : 0);
+  return true;
+}
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const text = decode(await f.arrayBuffer());
+  e.target.value = '';
+  if (loadText(f.name, text)) {
+    try { localStorage.setItem('srtFile', JSON.stringify({ name: f.name, text })); } catch {}
+  }
+});
+
+// ---------- Save position ----------
+function savePos(){
+  if (!cues.length) return;
+  try { localStorage.setItem('srtPos', JSON.stringify({ name: curName, t: now(), offset })); } catch {}
+}
+setInterval(savePos, 2000);
+addEventListener('pagehide', savePos);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') savePos(); });
+
+// ---------- Language / direction ----------
+function detectLang(){
+  const all = cues.map(c => c.lines.join(' ')).join(' ');
+  const ar = (all.match(/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/g) || []).length;
+  const he = (all.match(/[\u0590-\u05FF]/g) || []).length;
+  const la = (all.match(/[A-Za-z\u00C0-\u024F\u0400-\u04FF]/g) || []).length;
+  if (ar >= he && ar > la) { fileDir = 'rtl'; fileLang = 'ar'; }
+  else if (he > la) { fileDir = 'rtl'; fileLang = 'he'; }
+  else { fileDir = 'ltr'; fileLang = 'en'; }
+}
+// ---------- Smart direction engine ----------
+const RTLCH = /[֐-׿؀-ۿݐ-ݿיִ-﷿ﹰ-﻿]/;
+const LATCH = /[A-Za-zÀ-ɏЀ-ӿ]/;
+const P = '.!?؟،,:;…';
+const reLeadP = new RegExp('^[' + P + ']+\\s*[^\\s' + P + ']'), reEndP = new RegExp('[' + P + ']$');
+let reversedFile = false;
+
+// files written for old LTR players have the end punctuation moved to the start: ".مرحبا" / "؟كيف حالك"
+function detectReversed(){
+  let rev = 0, ok = 0;
+  for (const c of cues) for (const l of c.lines) {
+    if (!RTLCH.test(l)) continue;
+    const t = l.trim();
+    if (reLeadP.test(t) && !reEndP.test(t)) rev++;
+    else if (reEndP.test(t) && !reLeadP.test(t)) ok++;
+  }
+  reversedFile = rev >= 3 && rev > ok;
+}
+// build the display text + direction for every cue
+function prepare(){
+  // reversed files were authored to look right in LTR players (VLC/Windows default),
+  // so the exact correct look = render them with an LTR base direction, untouched.
+  const ltrMode = S.fix === 'on' || (S.fix === 'auto' && reversedFile);
+  for (const c of cues) {
+    let text = c.lines.length > 2 ? c.lines.join(' ') : c.lines.join('\n');
+    const hasRtl = RTLCH.test(text);
+    let d;
+    if (S.dir !== 'auto') d = S.dir;
+    else if (hasRtl) d = ltrMode ? 'ltr' : 'rtl';     // strict: any Arabic = RTL (unless reversed file)
+    else d = LATCH.test(text) ? 'ltr' : fileDir;       // pure English cue = LTR
+    if (d === 'rtl') text = text.split('\n').map(l => '‏' + l + '‏').join('\n');   // RLM anchors
+    c.text = text; c.dir = d;
+    c.ml = Math.max(...text.split('\n').map(l => l.length));
+  }
+  $('langV').textContent = 'اللغة: ' + ({ ar: 'عربي', he: 'עברית', en: 'لاتيني' })[fileLang] +
+    ' · ترقيم معكوس: ' + (reversedFile ? 'نعم' : 'لا') + (ltrMode ? ' (تم الإصلاح)' : '');
+}
+$('dirSel').value = S.dir;
+$('dirSel').addEventListener('change', e => { S.dir = e.target.value; save(); if (cues.length) { prepare(); relayout(); } });
+$('fixSel').value = S.fix;
+$('fixSel').addEventListener('change', e => { S.fix = e.target.value; save(); if (cues.length) { prepare(); relayout(); } });
+
+// ---------- Fixed font size (computed once per screen size) ----------
+function availH(){ const cs = getComputedStyle(stage); return stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom); }
+function fits(fs){
+  sub.style.fontSize = fs + 'px';
+  return sub.scrollHeight <= Math.ceil(fs * LH * 2) + 2 && sub.scrollWidth <= sub.clientWidth + 1;
+}
+function maxFit(text, hi){
+  sub.textContent = text;
+  let lo = 6;
+  while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); fits(mid) ? lo = mid : hi = mid - 1; }
+  return lo;
+}
+// base size = biggest size where the longest lines still fit in 2 rows
+function computeBase(){
+  let fs = Math.floor(availH() / (LH * 2));
+  if (cues.length) {
+    const a = [...cues].sort((x, y) => y.ml - x.ml).slice(0, 30);
+    const b = [...cues].sort((x, y) => y.text.length - x.text.length).slice(0, 30);
+    for (const c of new Set([...a, ...b])) fs = Math.min(fs, maxFit(c.text, fs));
+  }
+  baseFs = fs;
+}
+function applyFont(){
+  $('sizeV').textContent = S.scale + '%';
+  if (sub.classList.contains('hint') || !sub.textContent) return;
+  let fs = Math.max(6, Math.round(baseFs * S.scale / 100));
+  if (!fits(fs)) fs = maxFit(sub.textContent, fs);   // only if this line can't fit 2 rows
+  sub.style.fontSize = fs + 'px';
+}
+function relayout(){
+  if (!cues.length) return;
+  computeBase();
+  curIdx = -2; render();
+}
+let rt;
+new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(relayout, 150); }).observe(stage);
+
+// ---------- Playback ----------
+function find(s){
+  let lo = 0, hi = cues.length - 1, r = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (cues[m].s <= s) { r = m; lo = m + 1; } else hi = m - 1; }
+  return r >= 0 && s < cues[r].e ? r : -1;
+}
+function render(){
+  if (!cues.length) return;
+  let t = now();
+  if (playing && t >= dur) { pause(); base = t = dur; }
+  const i = find(t - offset);
+  if (i !== curIdx) {
+    curIdx = i;
+    const d = i >= 0 ? cues[i].dir : fileDir;
+    sub.dir = d; sub.lang = d === 'rtl' ? (fileLang === 'he' ? 'he' : 'ar') : 'en';
+    sub.textContent = i >= 0 ? cues[i].text : ''; applyFont();
+  }
+  if (!dragging) seekEl.value = t;
+  $('cur').textContent = fmt(t);
+}
+(function loop(){ render(); requestAnimationFrame(loop); })();
+
+function play(){
+  if (!cues.length) return;
+  if (base >= dur) base = 0;
+  t0 = performance.now(); playing = true; $('play').textContent = '❚❚';
+  keepAwake(); showUI();
+}
+function pause(){ base = now(); playing = false; $('play').textContent = '▶'; showUI(); savePos(); }
+function toggle(){ playing ? pause() : play(); }
+function seek(t){ base = Math.max(0, Math.min(dur, t)); t0 = performance.now(); curIdx = -2; render(); }
+$('play').onclick = toggle;
+$('restart').onclick = () => seek(0);
+seekEl.addEventListener('input', () => { dragging = true; seek(+seekEl.value); });
+seekEl.addEventListener('change', () => { dragging = false; });
+
+function showOffset(){ $('offV').textContent = (offset > 0 ? '+' : '') + offset.toFixed(1) + 's'; }
+document.querySelectorAll('[data-off]').forEach(b => b.onclick = () => {
+  offset = Math.round((offset + +b.dataset.off) * 10) / 10; offsetChanged();
+});
+$('offReset').onclick = () => { offset = 0; offsetChanged(); };
+function offsetChanged(){
+  showOffset(); curIdx = -2; render(); savePos();
+  badge('flash', 'Timing ' + $('offV').textContent, 900);
+}
+
+// ---------- Settings ----------
+document.querySelectorAll('[data-size]').forEach(b => b.onclick = () => {
+  S.scale = Math.max(30, Math.min(200, S.scale + +b.dataset.size)); save(); applyFont();
+});
+$('color').value = S.color; sub.style.color = S.color;
+$('color').addEventListener('input', e => { S.color = e.target.value; sub.style.color = S.color; save(); });
+$('gear').onclick = () => { $('settings').hidden = !$('settings').hidden; showUI(); };
+
+// ---------- Fullscreen + wake lock ----------
+$('fsBtn').onclick = toggleFs;
+function toggleFs(){
+  try {
+    const d = document, el = d.documentElement;
+    if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+    else { const p = (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el); p?.catch?.(() => {}); }
+  } catch {}
+}
+async function keepAwake(){ try { await navigator.wakeLock?.request('screen'); } catch {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && playing) keepAwake(); });
+
+// ---------- Show / hide controls ----------
+let hideT, overPanel = false;
+const isHidden = () => ui.classList.contains('hide');
+function hideUI(){
+  if (!playing || overPanel) return;
+  $('settings').hidden = true;
+  ui.classList.add('hide'); document.body.style.cursor = 'none';
+}
+function showUI(){
+  ui.classList.remove('hide'); document.body.style.cursor = '';
+  clearTimeout(hideT);
+  hideT = setTimeout(() => { if ($('settings').hidden) hideUI(); }, 4000);
+}
+// ---------- Tap gestures ----------
+// any tap = show controls | double tap left/right = -/+5s, keep tapping = 10s, 15s...
+const STEP = 5;
+let lastTap = { t: 0, side: null }, streak = { side: null, until: 0, total: 0 };
+const timers = {};
+function badge(id, text, ms = 700){
+  const el = $(id); el.textContent = text; el.classList.add('on');
+  clearTimeout(timers[id]); timers[id] = setTimeout(() => el.classList.remove('on'), ms);
+}
+function stepSeek(side){
+  if (!cues.length) return;
+  const d = side === 'L' ? -STEP : STEP;
+  seek(now() + d);
+  if (streak.side !== side || performance.now() > streak.until) streak = { side, until: 0, total: 0 };
+  streak.total += d;
+  streak.until = performance.now() + 700;
+  badge(side === 'L' ? 'seekL' : 'seekR', side === 'L' ? '⏪ ' + (-streak.total) + 's' : streak.total + 's ⏩');
+}
+stage.addEventListener('click', e => {
+  showUI();
+  const x = e.clientX / innerWidth, t = performance.now();
+  const side = x < 0.35 ? 'L' : x > 0.65 ? 'R' : null;
+  if (!side) { lastTap = { t: 0, side: null }; return; }
+  if (streak.side === side && t < streak.until) { stepSeek(side); return; }      // keep tapping
+  if (lastTap.side === side && t - lastTap.t < 300) {                             // double tap
+    lastTap = { t: 0, side: null }; streak.until = 0; stepSeek(side); return;
+  }
+  lastTap = { t, side };
+});
+addEventListener('pointermove', e => { if (e.pointerType === 'mouse') showUI(); });
+document.querySelectorAll('.panel').forEach(p => {
+  p.addEventListener('pointerdown', showUI);
+  p.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') overPanel = true; });
+  p.addEventListener('pointerleave', () => { overPanel = false; });
+});
+addEventListener('keydown', e => {
+  showUI();
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.code === 'Space') { e.preventDefault(); toggle(); }
+  else if (e.key === 'ArrowRight') stepSeek('R');
+  else if (e.key === 'ArrowLeft') stepSeek('L');
+  else if (e.key === 'f') toggleFs();
+});
+
+function fmt(t){
+  t = Math.max(0, Math.floor(t));
+  return Math.floor(t / 3600) + ':' + String(Math.floor(t / 60) % 60).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+}
+applyFont();
+try {
+  const saved = JSON.parse(localStorage.getItem('srtFile') || 'null');
+  if (saved && saved.text) loadText(saved.name, saved.text);
+} catch {}
+</script>
+</body>
+</html>
