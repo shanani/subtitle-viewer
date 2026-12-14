@@ -85,29 +85,16 @@ final class OpenSubs {
     // ---------- download ----------
     /** @param nameOut receives the suggested file name in [0] */
     byte[] download(int fileId, String[] nameOut) throws Exception {
-        // variant 1: normal request on the host the login gave us; variant 2 (only after a 5xx): minimal body on the main host
-        String[] bodies = {
-                new JSONObject().put("file_id", fileId).put("sub_format", "srt").toString(),
-                new JSONObject().put("file_id", fileId).toString()};
-        JSONObject r = null;
-        Err last = null;
-        boolean relogged = false;
-        for (int i = 0; i < bodies.length && r == null; i++) {
-            try {
-                String host = i == 0 ? base() : HOST;
-                r = new JSONObject(new String(req("download", "POST", "https://" + host + "/api/v1/download", bodies[i], token(), true), "UTF-8"));
-            } catch (Err e) {
-                last = e;
-                if (e.code == 401 && hasLogin() && !relogged) {      // token expired: log in again once
-                    relogged = true;
-                    prefs.edit().remove("osToken").remove("osTokenT").apply();
-                    i--;
-                    continue;
-                }
-                if (e.code < 500) throw e;
-            }
+        // Every POST /download is counted against the user's daily quota, so it is sent ONCE (no 5xx retries).
+        String body = new JSONObject().put("file_id", fileId).put("sub_format", "srt").toString();
+        JSONObject r;
+        try {
+            r = new JSONObject(new String(req("download", "POST", "https://" + base() + "/api/v1/download", body, token(), true, false), "UTF-8"));
+        } catch (Err e) {
+            if (e.code != 401 || !hasLogin()) throw e;
+            prefs.edit().remove("osToken").remove("osTokenT").apply();           // token expired: log in again, once
+            r = new JSONObject(new String(req("download", "POST", "https://" + base() + "/api/v1/download", body, token(), true, false), "UTF-8"));
         }
-        if (r == null) throw last;
         String link = r.optString("link", "");
         if (link.isEmpty()) throw new Err(0, r.optString("message", "no download link"));
         nameOut[0] = r.optString("file_name", "subtitle.srt");
@@ -135,8 +122,13 @@ final class OpenSubs {
 
     // ---------- http ----------
     private byte[] req(String step, String method, String url, String body, String bearer, boolean api) throws Exception {
+        return req(step, method, url, body, bearer, api, true);
+    }
+
+    /** @param retry retry on 502/503/504 (never for requests that consume quota) */
+    private byte[] req(String step, String method, String url, String body, String bearer, boolean api, boolean retry) throws Exception {
         Err last = null;
-        for (int attempt = 0; attempt < 3; attempt++) {
+        for (int attempt = 0; attempt < (retry ? 3 : 1); attempt++) {
             try {
                 return request(method, url, body, bearer, api);
             } catch (Err e) {
