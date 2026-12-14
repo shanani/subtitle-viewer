@@ -677,10 +677,15 @@ public class MainActivity extends Activity {
                     runOnUiThread(() -> {
                         status.setText(found.isEmpty() ? getString(R.string.no_results) : "");
                         for (final OpenSubs.Item it : found) {
-                            String label = it.release + (it.hearingImpaired ? "  🦻" : "") + "\n" + it.lang.toUpperCase(Locale.ROOT)
-                                    + "  ·  ↓" + it.downloads + (it.title.isEmpty() ? "" : "  ·  " + it.title);
-                            TextView row = text(label, 14, C_TEXT, false);
-                            row.setPadding(dp(14), dp(10), dp(14), dp(10));
+                            android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+                            span(sb, it.release + (it.hearingImpaired ? "  🦻" : ""), 13, C_TEXT, false);
+                            span(sb, "\n", 6, C_TEXT, false);
+                            span(sb, it.lang.toUpperCase(Locale.ROOT), 11, C_ACCENT, true);
+                            span(sb, "   ↓" + it.downloads, 11, 0xFF7BD88F, false);
+                            if (!it.title.isEmpty()) span(sb, "   " + it.title, 11, C_MUTED, false);
+                            TextView row = text("", 13, C_TEXT, false);
+                            row.setText(sb);
+                            row.setPadding(dp(14), dp(9), dp(14), dp(9));
                             row.setClickable(true);
                             row.setFocusable(true);
                             row.setBackground(chipBg(C_FIELD, C_ACCENT, 12));
@@ -704,6 +709,15 @@ public class MainActivity extends Activity {
 
         present(d, card, true);
         if (!initial.isEmpty()) doSearch.run();
+    }
+
+    /** Appends text with its own size (sp), colour and weight. */
+    private void span(android.text.SpannableStringBuilder sb, String t, int sizeSp, int color, boolean bold) {
+        int start = sb.length();
+        sb.append(t);
+        sb.setSpan(new android.text.style.AbsoluteSizeSpan(sizeSp, true), start, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new android.text.style.ForegroundColorSpan(color), start, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (bold) sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
     private void downloadSubtitle(final OpenSubs.Item it, final android.app.Dialog d, final TextView status) {
