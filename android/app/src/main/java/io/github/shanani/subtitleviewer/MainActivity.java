@@ -7,6 +7,9 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -29,6 +32,8 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.view.ViewGroup;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -478,116 +483,241 @@ public class MainActivity extends Activity {
 
     // ---------- settings dialog ----------
     private static final int[] COLORS = {0xFFFFFFFF, 0xFFFFEB3B, 0xFF76FF03, 0xFF40C4FF, 0xFFFFAB40, 0xFFBDBDBD};
+    private static final int C_CARD = 0xFF1F2124, C_FIELD = 0xFF2E3033, C_ACCENT = 0xFF4FA3FF,
+            C_TEXT = 0xFFEDEDED, C_MUTED = 0xFF9AA0A6;
+
+    private interface Pick { void on(int index); }
+
+    private GradientDrawable shape(int fill, int radiusDp, int strokeDp, int stroke) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill);
+        g.setCornerRadius(dp(radiusDp));
+        if (strokeDp > 0) g.setStroke(dp(strokeDp), stroke);
+        return g;
+    }
+
+    /** normal / selected / focused(TV remote) / pressed look for a rounded control. */
+    private StateListDrawable chipBg(int normal, int selected, int radiusDp) {
+        StateListDrawable sl = new StateListDrawable();
+        sl.addState(new int[]{android.R.attr.state_focused, android.R.attr.state_selected}, shape(selected, radiusDp, 2, 0xFFFFFFFF));
+        sl.addState(new int[]{android.R.attr.state_focused}, shape(0xFF3A3D40, radiusDp, 2, C_ACCENT));
+        sl.addState(new int[]{android.R.attr.state_pressed}, shape(0xFF4A4E52, radiusDp, 0, 0));
+        sl.addState(new int[]{android.R.attr.state_selected}, shape(selected, radiusDp, 0, 0));
+        sl.addState(new int[]{}, shape(normal, radiusDp, 0, 0));
+        return sl;
+    }
+
+    private TextView chip(String text, int widthPx, int heightDp, float sp, View.OnClickListener l) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(sp);
+        t.setTextColor(C_TEXT);
+        t.setGravity(Gravity.CENTER);
+        t.setClickable(true);
+        t.setFocusable(true);
+        t.setMinHeight(dp(heightDp));
+        t.setMinWidth(dp(heightDp));
+        t.setPadding(dp(10), 0, dp(10), 0);
+        t.setLayoutParams(new LinearLayout.LayoutParams(widthPx, dp(heightDp)));
+        if (l != null) t.setOnClickListener(l);
+        return t;
+    }
+
+    private TextView text(String s, float sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(null, android.graphics.Typeface.BOLD);
+        return t;
+    }
+
+    private LinearLayout section(LinearLayout parent, String title, View control) {
+        TextView t = text(title, 13, C_MUTED, false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(18);
+        lp.bottomMargin = dp(8);
+        parent.addView(t, lp);
+        parent.addView(control, new LinearLayout.LayoutParams(-1, -2));
+        return parent;
+    }
+
+    /** Segmented control: one pill with N options, the selected one highlighted. */
+    private LinearLayout segmented(String[] labels, int selected, final Pick pick) {
+        final LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setBackground(shape(C_FIELD, 14, 0, 0));
+        box.setPadding(dp(4), dp(4), dp(4), dp(4));
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextView t = chip(labels[i], 0, 44, 15, null);
+            t.setLayoutParams(new LinearLayout.LayoutParams(0, dp(44), 1f));
+            t.setBackground(chipBg(Color.TRANSPARENT, C_ACCENT, 11));
+            t.setSelected(i == selected);
+            t.setOnClickListener(v -> {
+                for (int j = 0; j < box.getChildCount(); j++) box.getChildAt(j).setSelected(j == idx);
+                pick.on(idx);
+            });
+            box.addView(t);
+        }
+        return box;
+    }
 
     private void showSettings() {
         showUI();
-        final LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(20), dp(8), dp(20), dp(8));
-        col.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        final android.app.Dialog d = new android.app.Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
+        final int screenW = getResources().getDisplayMetrics().widthPixels;
+        final int dialogW = Math.min(dp(440), (int) (screenW * 0.92f));
 
-        // font size
-        LinearLayout sizeRow = row();
-        final TextView sizeV = label(scale + "%");
-        sizeRow.addView(label(getString(R.string.font_size)));
-        sizeRow.addView(button("−", v -> { scale = Math.max(30, scale - 10); sizeV.setText(scale + "%"); prefs.edit().putInt("scale", scale).apply(); applyFont(); }));
-        sizeRow.addView(sizeV);
-        sizeRow.addView(button("+", v -> { scale = Math.min(200, scale + 10); sizeV.setText(scale + "%"); prefs.edit().putInt("scale", scale).apply(); applyFont(); }));
-        col.addView(sizeRow);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        card.setBackground(shape(C_CARD, 22, 0, 0));
+        card.setPadding(dp(22), dp(18), dp(22), dp(20));
 
-        // color
-        LinearLayout colorRow = row();
-        colorRow.addView(label(getString(R.string.font_color)));
-        for (final int c : COLORS) {
-            Button b = button("●", v -> { color = c; prefs.edit().putInt("color", c).apply(); sub.setTextColor(c); });
-            b.setTextColor(c);
-            colorRow.addView(b);
+        // header
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = text("⚙  " + getString(R.string.settings_title), 20, Color.WHITE, true);
+        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView close = chip("✕", dp(44), 44, 18, v -> d.dismiss());
+        close.setBackground(chipBg(Color.TRANSPARENT, C_ACCENT, 22));
+        head.addView(close);
+        card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        // font size  [ − | 100% | + ]
+        final TextView sizeV = text(scale + "%", 18, Color.WHITE, true);
+        sizeV.setGravity(Gravity.CENTER);
+        LinearLayout stepper = new LinearLayout(this);
+        stepper.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        stepper.setGravity(Gravity.CENTER_VERTICAL);
+        stepper.setBackground(shape(C_FIELD, 14, 0, 0));
+        stepper.setPadding(dp(4), dp(4), dp(4), dp(4));
+        TextView minus = chip("−", dp(64), 44, 22, v -> changeScale(-10, sizeV));
+        TextView plus = chip("+", dp(64), 44, 22, v -> changeScale(10, sizeV));
+        minus.setBackground(chipBg(Color.TRANSPARENT, C_ACCENT, 11));
+        plus.setBackground(chipBg(Color.TRANSPARENT, C_ACCENT, 11));
+        stepper.addView(minus);
+        stepper.addView(sizeV, new LinearLayout.LayoutParams(0, -2, 1f));
+        stepper.addView(plus);
+        section(card, getString(R.string.font_size), stepper);
+
+        // colour swatches
+        int avail = dialogW - dp(44);
+        int sw = Math.min(dp(44), (avail - COLORS.length * dp(10)) / COLORS.length);
+        LinearLayout colors = new LinearLayout(this);
+        colors.setGravity(Gravity.CENTER_VERTICAL);
+        final List<TextView> swatches = new ArrayList<>();
+        for (int i = 0; i < COLORS.length; i++) {
+            final int c = COLORS[i];
+            final TextView s = chip("", sw, 44, 18, null);
+            s.setLayoutParams(lpMargin(sw, sw, 0, 0, dp(10), 0));
+            s.setMinWidth(0); s.setMinHeight(0); s.setPadding(0, 0, 0, 0);
+            s.setTextColor(0xFF111111);
+            StateListDrawable sl = new StateListDrawable();
+            sl.addState(new int[]{android.R.attr.state_focused}, ovalRing(c, C_ACCENT, 3));
+            sl.addState(new int[]{android.R.attr.state_selected}, ovalRing(c, 0xFFFFFFFF, 3));
+            sl.addState(new int[]{}, ovalRing(c, 0x44FFFFFF, 1));
+            s.setBackground(sl);
+            s.setSelected(c == color);
+            s.setText(c == color ? "✓" : "");
+            s.setOnClickListener(v -> {
+                color = c;
+                prefs.edit().putInt("color", c).apply();
+                sub.setTextColor(c);
+                for (TextView o : swatches) { boolean on = o == v; o.setSelected(on); o.setText(on ? "✓" : ""); }
+            });
+            swatches.add(s);
+            colors.addView(s);
         }
-        col.addView(colorRow);
+        section(card, getString(R.string.font_color), colors);
 
-        // direction
-        final Button dirB = button(dirLabel(), null);
-        dirB.setOnClickListener(v -> {
-            dirMode = "auto".equals(dirMode) ? "rtl" : "rtl".equals(dirMode) ? "ltr" : "auto";
-            prefs.edit().putString("dir", dirMode).apply();
-            dirB.setText(dirLabel()); reprepare();
-        });
-        LinearLayout dirRow = row();
-        dirRow.addView(label(getString(R.string.text_dir)));
-        dirRow.addView(dirB);
-        col.addView(dirRow);
+        // text direction
+        String[] dirOpts = {getString(R.string.auto), "RTL  عربي", "LTR  English"};
+        section(card, getString(R.string.text_dir), segmented(dirOpts,
+                "rtl".equals(dirMode) ? 1 : "ltr".equals(dirMode) ? 2 : 0, i -> {
+                    dirMode = i == 1 ? "rtl" : i == 2 ? "ltr" : "auto";
+                    prefs.edit().putString("dir", dirMode).apply();
+                    reprepare();
+                }));
 
         // reversed punctuation fix
-        final Button fixB = button(fixLabel(), null);
-        fixB.setOnClickListener(v -> {
-            fixMode = "auto".equals(fixMode) ? "on" : "on".equals(fixMode) ? "off" : "auto";
-            prefs.edit().putString("fix", fixMode).apply();
-            fixB.setText(fixLabel()); reprepare();
-        });
-        LinearLayout fixRow = row();
-        fixRow.addView(label(getString(R.string.fix_punct)));
-        fixRow.addView(fixB);
-        col.addView(fixRow);
+        String[] fixOpts = {getString(R.string.auto), getString(R.string.on), getString(R.string.off)};
+        section(card, getString(R.string.fix_punct), segmented(fixOpts,
+                "on".equals(fixMode) ? 1 : "off".equals(fixMode) ? 2 : 0, i -> {
+                    fixMode = i == 1 ? "on" : i == 2 ? "off" : "auto";
+                    prefs.edit().putString("fix", fixMode).apply();
+                    reprepare();
+                }));
 
         if (!cues.isEmpty()) {
-            TextView langV = label(getString(R.string.language) + ": " + ("ar".equals(info.lang) ? "عربي" : "he".equals(info.lang) ? "עברית" : "Latin")
-                    + " · " + getString(R.string.reversed) + ": " + (info.reversed ? "✔" : "✘") + (info.ltrFix ? " (" + getString(R.string.fixed) + ")" : ""));
-            langV.setTextSize(13);
-            col.addView(langV);
+            TextView langV = text(getString(R.string.language) + ": "
+                    + ("ar".equals(info.lang) ? "عربي" : "he".equals(info.lang) ? "עברית" : "Latin")
+                    + "  ·  " + getString(R.string.reversed) + ": " + (info.reversed ? "✔" : "✘")
+                    + (info.ltrFix ? "  (" + getString(R.string.fixed) + ")" : ""), 12, C_MUTED, false);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(14);
+            card.addView(langV, lp);
         }
 
-        // updates
-        LinearLayout updRow = row();
-        updRow.addView(label("v" + BuildConfig.VERSION_NAME));
-        updRow.addView(button(getString(R.string.check_updates), v -> updater.check(true)));
-        col.addView(updRow);
+        // divider + updates
+        View line = new View(this);
+        line.setBackgroundColor(0x22FFFFFF);
+        LinearLayout.LayoutParams lpl = new LinearLayout.LayoutParams(-1, dp(1));
+        lpl.topMargin = dp(18); lpl.bottomMargin = dp(14);
+        card.addView(line, lpl);
 
-        AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("⚙").setView(col).setPositiveButton(android.R.string.ok, null).create();
-        d.show();
-        hideBarsFor(d);
-    }
+        LinearLayout foot = new LinearLayout(this);
+        foot.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        foot.addView(text("v" + BuildConfig.VERSION_NAME, 14, C_MUTED, false), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView upd = chip(getString(R.string.check_updates), -2, 44, 15, v -> updater.check(true));
+        upd.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(44)));
+        upd.setPadding(dp(18), 0, dp(18), 0);
+        upd.setBackground(chipBg(C_FIELD, C_ACCENT, 12));
+        foot.addView(upd);
+        card.addView(foot, new LinearLayout.LayoutParams(-1, -2));
 
-    private void hideBarsFor(AlertDialog d) {
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.addView(card, new ScrollView.LayoutParams(-1, -2));
+        d.setContentView(sv);
         Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setLayout(dialogW, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setDimAmount(0.65f);
+        }
+        d.show();
         if (w != null) w.getDecorView().setSystemUiVisibility(getWindow().getDecorView().getSystemUiVisibility());
+        close.requestFocus();
     }
 
-    private String dirLabel() {
-        return "rtl".equals(dirMode) ? "RTL (عربي)" : "ltr".equals(dirMode) ? "LTR (English)" : getString(R.string.auto);
+    private void changeScale(int delta, TextView label) {
+        scale = Math.max(30, Math.min(200, scale + delta));
+        label.setText(scale + "%");
+        prefs.edit().putInt("scale", scale).apply();
+        applyFont();
     }
 
-    private String fixLabel() {
-        return "on".equals(fixMode) ? getString(R.string.on) : "off".equals(fixMode) ? getString(R.string.off) : getString(R.string.auto);
+    private GradientDrawable ovalRing(int fill, int ring, int ringDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(fill);
+        g.setStroke(dp(ringDp), ring);
+        return g;
+    }
+
+    private LinearLayout.LayoutParams lpMargin(int w, int h, int l, int t, int r, int b) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, h);
+        lp.setMargins(l, t, r, b);
+        return lp;
     }
 
     private void reprepare() {
         if (cues.isEmpty()) return;
         info = Srt.prepare(cues, dirMode, fixMode);
         relayout();
-    }
-
-    private LinearLayout row() {
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        return r;
-    }
-
-    private TextView label(String s) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(16);
-        t.setTextColor(0xFFEEEEEE);
-        t.setPadding(dp(6), dp(6), dp(6), dp(6));
-        return t;
-    }
-
-    private Button button(String s, View.OnClickListener l) {
-        Button b = new Button(this, null, 0, R.style.Btn);
-        b.setText(s);
-        if (l != null) b.setOnClickListener(l);
-        return b;
     }
 
     // ---------- system UI ----------
