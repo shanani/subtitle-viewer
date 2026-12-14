@@ -31,6 +31,7 @@ final class OpenSubs {
     static final class Err extends Exception {
         final int code;
         String step = "";          // which request failed: search / download request / file
+        String detail = "";        // server header + body snippet, for diagnosis
         Err(int code, String msg) { super(msg); this.code = code; }
     }
 
@@ -84,15 +85,29 @@ final class OpenSubs {
     // ---------- download ----------
     /** @param nameOut receives the suggested file name in [0] */
     byte[] download(int fileId, String[] nameOut) throws Exception {
-        JSONObject body = new JSONObject().put("file_id", fileId).put("sub_format", "srt");
-        JSONObject r;
-        try {
-            r = new JSONObject(new String(req("download", "POST", "https://" + base() + "/api/v1/download", body.toString(), token(), true), "UTF-8"));
-        } catch (Err e) {
-            if (e.code != 401 || !hasLogin()) throw e;
-            prefs.edit().remove("osToken").remove("osTokenT").apply();       // token expired: log in again once
-            r = new JSONObject(new String(req("download", "POST", "https://" + base() + "/api/v1/download", body.toString(), token(), true), "UTF-8"));
+        // variant 1: normal request on the host the login gave us; variant 2 (only after a 5xx): minimal body on the main host
+        String[] bodies = {
+                new JSONObject().put("file_id", fileId).put("sub_format", "srt").toString(),
+                new JSONObject().put("file_id", fileId).toString()};
+        JSONObject r = null;
+        Err last = null;
+        boolean relogged = false;
+        for (int i = 0; i < bodies.length && r == null; i++) {
+            try {
+                String host = i == 0 ? base() : HOST;
+                r = new JSONObject(new String(req("download", "POST", "https://" + host + "/api/v1/download", bodies[i], token(), true), "UTF-8"));
+            } catch (Err e) {
+                last = e;
+                if (e.code == 401 && hasLogin() && !relogged) {      // token expired: log in again once
+                    relogged = true;
+                    prefs.edit().remove("osToken").remove("osTokenT").apply();
+                    i--;
+                    continue;
+                }
+                if (e.code < 500) throw e;
+            }
         }
+        if (r == null) throw last;
         String link = r.optString("link", "");
         if (link.isEmpty()) throw new Err(0, r.optString("message", "no download link"));
         nameOut[0] = r.optString("file_name", "subtitle.srt");
@@ -153,11 +168,22 @@ final class OpenSubs {
         int code = c.getResponseCode();
         InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
         byte[] data = in == null ? new byte[0] : readAll(in);
+        String srv = c.getHeaderField("Server");
         c.disconnect();
         if (code >= 400) {
-            String msg = "HTTP " + code;
-            try { msg = new JSONObject(new String(data, "UTF-8")).optString("message", msg); } catch (Exception ignored) { }
-            throw new Err(code, msg);
+            String msg = "HTTP " + code, detail = "";
+            String text = new String(data, "UTF-8");
+            try {
+                JSONObject j = new JSONObject(text);
+                msg = j.optString("message", msg);
+                if (j.has("errors")) detail = j.optString("errors");
+            } catch (Exception ex) {
+                detail = text.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
+                if (detail.length() > 100) detail = detail.substring(0, 100);
+            }
+            Err e = new Err(code, msg);
+            e.detail = ((srv != null ? "srv=" + srv + " " : "") + detail).trim();
+            throw e;
         }
         return data;
     }
