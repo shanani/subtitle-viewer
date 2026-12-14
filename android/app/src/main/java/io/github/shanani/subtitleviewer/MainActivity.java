@@ -79,6 +79,7 @@ public class MainActivity extends Activity {
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private Updater updater;
+    private android.app.Dialog settingsDialog;
     private int saveTick;
 
     private final Runnable hideRunnable = this::hideUI;
@@ -154,6 +155,14 @@ public class MainActivity extends Activity {
         super.onNewIntent(i);
         setIntent(i);
         handleIntent(i);
+    }
+
+    /** Fold / unfold / rotate / split-screen: re-fit everything to the new window size. */
+    @Override public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        hideSystemBars();
+        root.post(this::relayout);
+        if (settingsDialog != null && settingsDialog.isShowing()) root.post(this::showSettings);  // rebuild at the new width
     }
 
     @Override public void onWindowFocusChanged(boolean f) {
@@ -565,8 +574,10 @@ public class MainActivity extends Activity {
 
     private void showSettings() {
         showUI();
+        if (settingsDialog != null && settingsDialog.isShowing()) settingsDialog.dismiss();
         final android.app.Dialog d = new android.app.Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
-        final int screenW = getResources().getDisplayMetrics().widthPixels;
+        settingsDialog = d;
+        final int screenW = root.getWidth() > 0 ? root.getWidth() : getResources().getDisplayMetrics().widthPixels;
         final int dialogW = Math.min(dp(440), (int) (screenW * 0.92f));
 
         LinearLayout card = new LinearLayout(this);
