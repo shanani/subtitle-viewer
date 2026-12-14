@@ -779,12 +779,12 @@ public class MainActivity extends Activity {
         syncBox.setOrientation(LinearLayout.VERTICAL);
         TextView st = text(syncStatus(), 14, sync.active() ? 0xFF76FF03 : C_TEXT, false);
         syncBox.addView(st, new LinearLayout.LayoutParams(-1, -2));
-        final boolean on = sync.active() || sync.isWanted();
-        TextView sb = chip(getString(on ? R.string.sync_stop : R.string.sync_connect), -1, 46, 15, v -> {
+        final boolean syncOn = sync.active() || sync.isWanted();
+        TextView sb = chip(getString(syncOn ? R.string.sync_stop : R.string.sync_connect), -1, 46, 15, v -> {
             d.dismiss();
-            if (on) stopSync(); else startSync();
+            if (syncOn) stopSync(); else startSync();
         });
-        sb.setBackground(chipBg(on ? C_FIELD : C_ACCENT, C_ACCENT, 12));
+        sb.setBackground(chipBg(syncOn ? C_FIELD : C_ACCENT, C_ACCENT, 12));
         LinearLayout.LayoutParams sbl = new LinearLayout.LayoutParams(-1, dp(46));
         sbl.topMargin = dp(10);
         syncBox.addView(sb, sbl);
