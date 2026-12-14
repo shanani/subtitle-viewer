@@ -139,7 +139,9 @@ final class OpenSubs {
         c.setRequestMethod(method);
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
-        c.setRequestProperty("User-Agent", "SubtitleViewer v" + BuildConfig.VERSION_NAME);
+        // the API wants "AppName vX"; the file host is a plain download server, so look like a normal client there
+        c.setRequestProperty("User-Agent", api ? "SubtitleViewer v" + BuildConfig.VERSION_NAME
+                : "Mozilla/5.0 (Linux; Android 14) SubtitleViewer/" + BuildConfig.VERSION_NAME);
         c.setRequestProperty("Accept", api ? "application/json, */*" : "*/*");
         if (api) c.setRequestProperty("Api-Key", key());
         if (bearer != null) c.setRequestProperty("Authorization", "Bearer " + bearer);

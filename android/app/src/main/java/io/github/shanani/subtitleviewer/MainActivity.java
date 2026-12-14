@@ -519,11 +519,19 @@ public class MainActivity extends Activity {
         if (!subs.hasKey()) showAccountDialog(true); else showSearchDialog(guessQuery());
     }
 
-    /** Title from the player we are synced with, else from the loaded file name. */
+    /**
+     * What the search box starts with: a NEW video in the synced player (different from the one we last
+     * used), otherwise the last thing the user searched for, otherwise the loaded file's name.
+     */
     private String guessQuery() {
-        String t = sync.active() ? sync.title() : "";
-        if (t.isEmpty()) t = curName;
-        return OpenSubs.cleanTitle(t);
+        String player = sync.active() ? OpenSubs.cleanTitle(sync.title()) : "";
+        if (!player.isEmpty() && !player.equals(prefs.getString("osPlayerTitle", ""))) {
+            prefs.edit().putString("osPlayerTitle", player).apply();
+            return player;
+        }
+        String last = prefs.getString("osQuery", "");
+        if (!last.isEmpty()) return last;
+        return OpenSubs.cleanTitle(curName);
     }
 
     private String explain(Exception e) {
@@ -531,7 +539,7 @@ public class MainActivity extends Activity {
             OpenSubs.Err oe = (OpenSubs.Err) e;
             int c = oe.code;
             if (c == 502 || c == 503 || c == 504)
-                return getString(R.string.os_busy) + " [" + c + " · " + oe.step + "]" + (subs.hasLogin() ? "" : "\n" + getString(R.string.os_busy_hint));
+                return getString(R.string.os_busy) + " [" + c + " · " + oe.step + (oe.getMessage() == null ? "" : " · " + oe.getMessage()) + "]" + (subs.hasLogin() ? "" : "\n" + getString(R.string.os_busy_hint));
             if ((c == 401 || c == 403 || c == 406) && !subs.hasLogin()) return getString(R.string.os_need_login);
             if (c == 401 || c == 403) return getString(R.string.os_bad_login);
             if (c == 406) return getString(R.string.os_quota);
@@ -665,9 +673,12 @@ public class MainActivity extends Activity {
         final LinearLayout results = new LinearLayout(this);
         results.setOrientation(LinearLayout.VERTICAL);
 
+        final int[] gen = {0};
         final Runnable doSearch = () -> {
             final String query = q.getText().toString().trim();
             if (query.isEmpty()) return;
+            prefs.edit().putString("osQuery", query).apply();
+            final int my = ++gen[0];
             android.view.inputmethod.InputMethodManager imm =
                     (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
             if (imm != null) imm.hideSoftInputFromWindow(q.getWindowToken(), 0);
@@ -678,6 +689,7 @@ public class MainActivity extends Activity {
                 try {
                     final List<OpenSubs.Item> found = subs.search(query, lang);
                     runOnUiThread(() -> {
+                        if (my != gen[0]) return;          // a newer search was started meanwhile
                         status.setText(found.isEmpty() ? getString(R.string.no_results) : "");
                         for (final OpenSubs.Item it : found) {
                             android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
@@ -697,7 +709,7 @@ public class MainActivity extends Activity {
                         }
                     });
                 } catch (Exception e) {
-                    runOnUiThread(() -> status.setText(explain(e)));
+                    runOnUiThread(() -> { if (my == gen[0]) status.setText(explain(e)); });
                 }
             }).start();
         };
