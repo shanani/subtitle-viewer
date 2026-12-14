@@ -88,7 +88,7 @@ final class OpenSubs {
         try {
             r = new JSONObject(new String(request("POST", "https://" + base() + "/api/v1/download", body.toString(), token()), "UTF-8"));
         } catch (Err e) {
-            if (e.code != 401) throw e;
+            if (e.code != 401 || !hasLogin()) throw e;
             prefs.edit().remove("osToken").remove("osTokenT").apply();       // token expired: log in again once
             r = new JSONObject(new String(request("POST", "https://" + base() + "/api/v1/download", body.toString(), token()), "UTF-8"));
         }
@@ -107,7 +107,7 @@ final class OpenSubs {
         String t = prefs.getString("osToken", "");
         long when = prefs.getLong("osTokenT", 0);
         if (!t.isEmpty() && System.currentTimeMillis() - when < TOKEN_TTL_MS) return t;
-        if (!hasLogin()) throw new Err(401, "login required");
+        if (!hasLogin()) return null;          // anonymous: API key only
         JSONObject body = new JSONObject().put("username", prefs.getString("osUser", "")).put("password", prefs.getString("osPass", ""));
         JSONObject r = new JSONObject(new String(request("POST", "https://" + HOST + "/api/v1/login", body.toString(), null), "UTF-8"));
         t = r.optString("token", "");

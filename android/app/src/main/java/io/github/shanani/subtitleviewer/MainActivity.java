@@ -529,6 +529,7 @@ public class MainActivity extends Activity {
     private String explain(Exception e) {
         if (e instanceof OpenSubs.Err) {
             int c = ((OpenSubs.Err) e).code;
+            if ((c == 401 || c == 403 || c == 406) && !subs.hasLogin()) return getString(R.string.os_need_login);
             if (c == 401 || c == 403) return getString(R.string.os_bad_login);
             if (c == 406) return getString(R.string.os_quota);
             if (c == 429) return getString(R.string.os_rate);
