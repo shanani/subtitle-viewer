@@ -1,6 +1,6 @@
 # Subtitle Viewer
 
-Full-screen subtitle player (SRT, WebVTT, ASS/SSA, MicroDVD .sub, SBV) — shows only the subtitles on a black screen, like a movie, without the video.
+Full-screen subtitle player (SRT, WebVTT, ASS/SSA, MicroDVD/SubViewer/MPL2/TMP .sub, SBV, TTML/DFXP, YouTube timedtext, SAMI/SMI, LRC; zip/gz opened directly; selectable encoding) — shows only the subtitles on a black screen, like a movie, without the video.
 
 ## Features
 - Pick an `.srt` file from the device; auto-detects UTF-8 / UTF-16 / Windows-1256 (Arabic).

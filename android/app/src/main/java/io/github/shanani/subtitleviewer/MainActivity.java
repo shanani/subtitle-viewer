@@ -81,6 +81,7 @@ public class MainActivity extends Activity {
     private Updater updater;
     private android.app.Dialog settingsDialog;
     private PlayerSync sync;
+    private byte[] rawBytes;          // the loaded file as bytes, so it can be re-decoded with another encoding
     private OpenSubs subs;
     private View syncBtn;
     private boolean pendingSync, unknownWarned;
@@ -144,8 +145,14 @@ public class MainActivity extends Activity {
         });
 
         showHint(getString(R.string.pick_hint));
-        String savedText = prefs.getString("srtText", null);
-        if (savedText != null) loadText(prefs.getString("srtName", "subtitle.srt"), savedText, true);
+        byte[] last = readLast();
+        if (last != null) {
+            rawBytes = last;
+            loadText(prefs.getString("srtName", "subtitle.srt"), Srt.decode(last, prefs.getString("enc", "auto")), true);
+        } else {
+            String savedText = prefs.getString("srtText", null);       // older versions stored the text itself
+            if (savedText != null) loadText(prefs.getString("srtName", "subtitle.srt"), savedText, true);
+        }
         handleIntent(getIntent());
         showUI();
         updater.check(false);
@@ -255,8 +262,10 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             try {
                 String name = displayName(u);
-                String text = Srt.decode(readAll(u));
-                runOnUiThread(() -> loadText(name, text, false));
+                String[] nm = new String[1];
+                final byte[] data = OpenSubs.extract(readAll(u), nm);          // opens .zip / .gz too
+                final String fn = nm[0] != null ? nm[0].substring(nm[0].lastIndexOf('/') + 1) : name;
+                runOnUiThread(() -> loadBytes(fn, data, false));
             } catch (Exception e) {
                 runOnUiThread(() -> toast(getString(R.string.open_failed) + ": " + e.getMessage()));
             }
@@ -288,6 +297,27 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean loadBytes(String name, byte[] data, boolean restore) {
+        boolean ok = loadText(name, Srt.decode(data, prefs.getString("enc", "auto")), restore);
+        if (ok && !restore) {
+            rawBytes = data;
+            try (java.io.FileOutputStream o = openFileOutput("last.bin", MODE_PRIVATE)) { o.write(data); } catch (Exception ignored) { }
+        }
+        return ok;
+    }
+
+    private byte[] readLast() {
+        try (InputStream in = openFileInput("last.bin")) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return out.size() > 0 ? out.toByteArray() : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private boolean loadText(String name, String text, boolean restore) {
         List<Srt.Cue> parsed = Srt.parse(text);
         if (parsed.isEmpty()) { showHint(getString(R.string.no_subs)); return false; }
@@ -309,7 +339,7 @@ public class MainActivity extends Activity {
             }
         }
         if (!restore) {
-            prefs.edit().putString("srtName", name).putString("srtText", text).apply();
+            prefs.edit().putString("srtName", name).remove("srtText").apply();
         }
         offV(); pause(); seekLocal(pos);
         relayout();
@@ -767,7 +797,7 @@ public class MainActivity extends Activity {
             final String name = nm[0] != null ? nm[0] : it.name;
             runOnUiThread(() -> {
                 if (data != null) {
-                    if (loadText(name, Srt.decode(data), false)) { d.dismiss(); toast(getString(R.string.subtitle_loaded) + ": " + name); }
+                    if (loadBytes(name, data, false)) { d.dismiss(); toast(getString(R.string.subtitle_loaded) + ": " + name); }
                     else status.setText(R.string.no_subs);
                     return;
                 }
@@ -1133,6 +1163,11 @@ public class MainActivity extends Activity {
                     reprepare();
                 }));
 
+        // file encoding (for files whose letters look broken)
+        TextView encB = chip(Srt.encodingLabel(prefs.getString("enc", "auto")), -1, 46, 15, v -> { d.dismiss(); showEncodingPicker(); });
+        encB.setBackground(chipBg(C_FIELD, C_ACCENT, 12));
+        section(card, getString(R.string.encoding), encB);
+
         if (!cues.isEmpty()) {
             TextView langV = text(getString(R.string.language) + ": "
                     + ("ar".equals(info.lang) ? "عربي" : "he".equals(info.lang) ? "עברית" : "Latin")
@@ -1174,6 +1209,24 @@ public class MainActivity extends Activity {
         d.show();
         if (w != null) w.getDecorView().setSystemUiVisibility(getWindow().getDecorView().getSystemUiVisibility());
         close.requestFocus();
+    }
+
+    private void showEncodingPicker() {
+        int n = Srt.ENCODINGS.length;
+        String[] labels = new String[n + 1];
+        Runnable[] acts = new Runnable[n + 1];
+        String cur = prefs.getString("enc", "auto");
+        for (int i = 0; i < n; i++) {
+            final String code = Srt.ENCODINGS[i][0];
+            labels[i] = (code.equalsIgnoreCase(cur) ? "✓  " : "") + Srt.ENCODINGS[i][1];
+            acts[i] = () -> {
+                prefs.edit().putString("enc", code).apply();
+                if (rawBytes != null) loadText(curName, Srt.decode(rawBytes, code), true);   // same file, new decoding, keep position
+                else toast(getString(R.string.enc_reopen));
+            };
+        }
+        labels[n] = getString(R.string.cancel);
+        cardDialog(getString(R.string.encoding), null, labels, acts, -1);
     }
 
     private void changeScale(int delta, TextView label) {
