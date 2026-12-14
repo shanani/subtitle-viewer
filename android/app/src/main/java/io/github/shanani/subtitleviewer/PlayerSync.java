@@ -33,12 +33,8 @@ final class PlayerSync {
     private MediaController ctl;
     private boolean wanted, listening;
 
-    private final MediaSessionManager.OnActiveSessionsChangedListener sessionsListener = list -> host.onSessionsChanged();
-    private final MediaController.Callback cb = new MediaController.Callback() {
-        @Override public void onSessionDestroyed() { drop(); host.onSyncChanged(); host.onSessionsChanged(); }
-        @Override public void onPlaybackStateChanged(PlaybackState s) { host.onSyncChanged(); }
-        @Override public void onMetadataChanged(MediaMetadata m) { host.onSyncChanged(); }
-    };
+    private final MediaSessionManager.OnActiveSessionsChangedListener sessionsListener;
+    private final MediaController.Callback cb;
 
     PlayerSync(Context ctx, Handler h, Host host) {
         this.ctx = ctx;
@@ -46,6 +42,12 @@ final class PlayerSync {
         this.host = host;
         this.cn = new ComponentName(ctx, MediaListenerService.class);
         this.msm = (MediaSessionManager) ctx.getSystemService(Context.MEDIA_SESSION_SERVICE);
+        this.sessionsListener = list -> this.host.onSessionsChanged();
+        this.cb = new MediaController.Callback() {
+            @Override public void onSessionDestroyed() { drop(); PlayerSync.this.host.onSyncChanged(); PlayerSync.this.host.onSessionsChanged(); }
+            @Override public void onPlaybackStateChanged(PlaybackState st) { PlayerSync.this.host.onSyncChanged(); }
+            @Override public void onMetadataChanged(MediaMetadata m) { PlayerSync.this.host.onSyncChanged(); }
+        };
     }
 
     // ---------- permission ----------
