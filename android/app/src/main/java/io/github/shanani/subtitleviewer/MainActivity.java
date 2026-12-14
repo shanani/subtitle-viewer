@@ -698,11 +698,14 @@ public class MainActivity extends Activity {
 
         final String[] langCode = {prefs.getString("osLang", "ar")};
         final LinearLayout langBox = segmented(new String[]{getString(R.string.lang_ar), getString(R.string.lang_en), getString(R.string.lang_other)}, 0, i -> { });
+        if (!"ar".equals(langCode[0]) && !"en".equals(langCode[0]) && prefs.getString("osLangOther", null) == null)
+            prefs.edit().putString("osLangOther", langCode[0]).apply();           // from an older version
         final Runnable applyLang = () -> {
             String c = langCode[0];
             int sel = "ar".equals(c) ? 0 : "en".equals(c) ? 1 : 2;
             for (int j = 0; j < langBox.getChildCount(); j++) langBox.getChildAt(j).setSelected(j == sel);
-            ((TextView) langBox.getChildAt(2)).setText(sel == 2 ? languageName(c) : getString(R.string.lang_other));
+            String other = prefs.getString("osLangOther", null);                   // the last non-Arabic/English choice stays on the button
+            ((TextView) langBox.getChildAt(2)).setText(other != null ? languageName(other) : getString(R.string.lang_other));
         };
         applyLang.run();
         card.addView(langBox, mt(10));
@@ -752,25 +755,37 @@ public class MainActivity extends Activity {
             }).start();
         };
 
-        for (int j = 0; j < 3; j++) {
+        final Runnable pickOther = () -> {
+            android.app.Dialog pd = showLanguagePicker(code -> {
+                langCode[0] = code;
+                prefs.edit().putString("osLang", code).putString("osLangOther", code).apply();
+                applyLang.run();
+                doSearch.run();
+            });
+            pd.setOnDismissListener(x -> applyLang.run());          // cancelled: show the real selection again
+        };
+        for (int j = 0; j < 2; j++) {
             final int jj = j;
             langBox.getChildAt(j).setOnClickListener(v -> {
-                if (jj < 2) {
-                    langCode[0] = jj == 0 ? "ar" : "en";
-                    prefs.edit().putString("osLang", langCode[0]).apply();
-                    applyLang.run();
-                    doSearch.run();
-                } else {
-                    android.app.Dialog pd = showLanguagePicker(code -> {
-                        langCode[0] = code;
-                        prefs.edit().putString("osLang", code).apply();
-                        applyLang.run();
-                        doSearch.run();
-                    });
-                    pd.setOnDismissListener(x -> applyLang.run());     // cancelled: show the real selection again
-                }
+                langCode[0] = jj == 0 ? "ar" : "en";
+                prefs.edit().putString("osLang", langCode[0]).apply();   // osLangOther is kept
+                applyLang.run();
+                doSearch.run();
             });
         }
+        langBox.getChildAt(2).setOnClickListener(v -> {
+            String other = prefs.getString("osLangOther", null);
+            boolean selected = !"ar".equals(langCode[0]) && !"en".equals(langCode[0]);
+            if (other != null && !selected) {                           // go straight back to the remembered language
+                langCode[0] = other;
+                prefs.edit().putString("osLang", other).apply();
+                applyLang.run();
+                doSearch.run();
+            } else {
+                pickOther.run();                                        // nothing remembered / already on it: choose a language
+            }
+        });
+        langBox.getChildAt(2).setOnLongClickListener(v -> { pickOther.run(); return true; });   // long-press: always change it
 
         TextView go = chip(getString(R.string.search_go), -1, 48, 16, v -> doSearch.run());
         go.setBackground(chipBg(C_ACCENT, C_ACCENT, 12));
