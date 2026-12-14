@@ -31,3 +31,6 @@ On launch the app checks this repo's latest Release; if it is newer it offers to
 
 ### Player sync (🔗)
 Tap 🔗 (or ⚙ › *Sync with player*) to make the subtitles follow another app's player (YouTube, VLC, Chrome, a Cast sender…): play/pause and seeking are mirrored automatically, and the ±0.5 / ±2 s buttons fine-tune the timing. The app asks for **Notification access** itself (it opens the right settings page and continues automatically when you come back; on Android 13+ it also guides you through *Allow restricted settings*). It only reads the player's time and state — never notification content. The player must publish its position; live streams and some sites don't.
+
+### Subtitle search (🔍)
+Tap 🔍 to search OpenSubtitles directly. The query is pre-filled from the title of the player you're synced with (or the loaded file name); pick a language, tap a result, and it downloads and loads. First use asks for your own free OpenSubtitles API key + account (opensubtitles.com › API consumers); they are stored only on your device, never in this repo.

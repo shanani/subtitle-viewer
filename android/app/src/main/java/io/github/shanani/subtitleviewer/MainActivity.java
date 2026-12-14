@@ -81,6 +81,7 @@ public class MainActivity extends Activity {
     private Updater updater;
     private android.app.Dialog settingsDialog;
     private PlayerSync sync;
+    private OpenSubs subs;
     private View syncBtn;
     private boolean pendingSync, unknownWarned;
     private int saveTick;
@@ -134,6 +135,8 @@ public class MainActivity extends Activity {
             @Override public void onSessionsChanged() { if (sync.isWanted() && !sync.active()) chooseAndAttach(false); }
         });
         syncBtn.setOnClickListener(v -> onSyncClicked());
+        subs = new OpenSubs(prefs);
+        findViewById(R.id.searchBtn).setOnClickListener(v -> onSearchClicked());
 
         root.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> {
             int w = r - l, hh = bt - t;
@@ -509,6 +512,214 @@ public class MainActivity extends Activity {
             }
         }
         return super.dispatchKeyEvent(e);
+    }
+
+    // ---------- subtitle search (OpenSubtitles) ----------
+    private void onSearchClicked() {
+        if (!subs.hasKey()) showAccountDialog(true); else showSearchDialog(guessQuery());
+    }
+
+    /** Title from the player we are synced with, else from the loaded file name. */
+    private String guessQuery() {
+        String t = sync.active() ? sync.title() : "";
+        if (t.isEmpty()) t = curName;
+        return OpenSubs.cleanTitle(t);
+    }
+
+    private String explain(Exception e) {
+        if (e instanceof OpenSubs.Err) {
+            int c = ((OpenSubs.Err) e).code;
+            if (c == 401 || c == 403) return getString(R.string.os_bad_login);
+            if (c == 406) return getString(R.string.os_quota);
+            if (c == 429) return getString(R.string.os_rate);
+            return String.valueOf(e.getMessage());
+        }
+        if (e instanceof java.io.IOException) return getString(R.string.os_net);
+        return String.valueOf(e.getMessage());
+    }
+
+    private LinearLayout newCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        card.setBackground(shape(C_CARD, 22, 0, 0));
+        card.setPadding(dp(22), dp(18), dp(22), dp(20));
+        return card;
+    }
+
+    private void present(android.app.Dialog d, LinearLayout card, boolean keyboard) {
+        int screenW = root.getWidth() > 0 ? root.getWidth() : getResources().getDisplayMetrics().widthPixels;
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setFillViewport(false);
+        sv.addView(card, new ScrollView.LayoutParams(-1, -2));
+        d.setContentView(sv);
+        Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setLayout(Math.min(dp(480), (int) (screenW * 0.94f)), ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setDimAmount(0.65f);
+            w.setSoftInputMode(keyboard ? WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                    : WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        }
+        d.show();
+    }
+
+    private android.widget.EditText field(String hint, String value, boolean secret) {
+        android.widget.EditText e = new android.widget.EditText(this);
+        e.setHint(hint);
+        e.setText(value);
+        e.setSingleLine(true);
+        e.setTextColor(Color.WHITE);
+        e.setHintTextColor(0xFF777B80);
+        e.setTextSize(16);
+        e.setBackground(shape(C_FIELD, 12, 0, 0));
+        e.setPadding(dp(14), dp(12), dp(14), dp(12));
+        e.setInputType(secret ? (android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+                : android.text.InputType.TYPE_CLASS_TEXT);
+        return e;
+    }
+
+    private LinearLayout.LayoutParams mt(int topDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(topDp);
+        return lp;
+    }
+
+    private void openUrl(String url) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception e) { toast(url); }
+    }
+
+    private void showAccountDialog(final boolean thenSearch) {
+        final android.app.Dialog d = new android.app.Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
+        LinearLayout card = newCard();
+        card.addView(text(getString(R.string.os_account), 20, Color.WHITE, true));
+        TextView msg = text(getString(R.string.os_need_msg), 14, C_TEXT, false);
+        msg.setLineSpacing(0, 1.25f);
+        card.addView(msg, mt(12));
+        final android.widget.EditText key = field(getString(R.string.os_key), subs.key(), false);
+        final android.widget.EditText user = field(getString(R.string.os_user), prefs.getString("osUser", ""), false);
+        final android.widget.EditText pass = field(getString(R.string.os_pass), prefs.getString("osPass", ""), true);
+        key.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        user.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        card.addView(key, mt(14));
+        card.addView(user, mt(10));
+        card.addView(pass, mt(10));
+
+        TextView keys = chip(getString(R.string.os_open_keys), -1, 46, 15, v -> openUrl("https://www.opensubtitles.com/consumers"));
+        keys.setBackground(chipBg(C_FIELD, C_ACCENT, 12));
+        keys.setLayoutParams(mt0(46, 16));
+        card.addView(keys);
+        TextView save = chip(getString(R.string.save), -1, 48, 16, v -> {
+            if (key.getText().toString().trim().isEmpty()) { key.requestFocus(); return; }
+            subs.saveAccount(key.getText().toString(), user.getText().toString(), pass.getText().toString());
+            d.dismiss();
+            if (thenSearch) showSearchDialog(guessQuery());
+        });
+        save.setBackground(chipBg(C_ACCENT, C_ACCENT, 12));
+        save.setLayoutParams(mt0(48, 10));
+        card.addView(save);
+        TextView cancel = chip(getString(R.string.cancel), -1, 46, 15, v -> d.dismiss());
+        cancel.setBackground(chipBg(Color.TRANSPARENT, C_ACCENT, 12));
+        cancel.setLayoutParams(mt0(46, 6));
+        card.addView(cancel);
+        present(d, card, true);
+    }
+
+    private LinearLayout.LayoutParams mt0(int heightDp, int topDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(heightDp));
+        lp.topMargin = dp(topDp);
+        return lp;
+    }
+
+    private void showSearchDialog(String initial) {
+        final android.app.Dialog d = new android.app.Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
+        LinearLayout card = newCard();
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(text(getString(R.string.search_title), 20, Color.WHITE, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView acct = chip("👤", dp(44), 44, 18, v -> { d.dismiss(); showAccountDialog(true); });
+        acct.setBackground(chipBg(Color.TRANSPARENT, C_ACCENT, 22));
+        head.addView(acct);
+        TextView close = chip("✕", dp(44), 44, 18, v -> d.dismiss());
+        close.setBackground(chipBg(Color.TRANSPARENT, C_ACCENT, 22));
+        head.addView(close);
+        card.addView(head, mt(0));
+
+        final android.widget.EditText q = field(getString(R.string.search_hint), initial, false);
+        q.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        card.addView(q, mt(14));
+
+        final String[] codes = {"ar", "en", ""};
+        String saved = prefs.getString("osLang", "ar");
+        final int[] langIdx = {"en".equals(saved) ? 1 : "".equals(saved) ? 2 : 0};
+        card.addView(segmented(new String[]{getString(R.string.lang_ar), getString(R.string.lang_en), getString(R.string.lang_all)},
+                langIdx[0], i -> { langIdx[0] = i; prefs.edit().putString("osLang", codes[i]).apply(); }), mt(10));
+
+        final TextView status = text("", 13, C_MUTED, false);
+        final LinearLayout results = new LinearLayout(this);
+        results.setOrientation(LinearLayout.VERTICAL);
+
+        final Runnable doSearch = () -> {
+            final String query = q.getText().toString().trim();
+            if (query.isEmpty()) return;
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.hideSoftInputFromWindow(q.getWindowToken(), 0);
+            status.setText(R.string.searching);
+            results.removeAllViews();
+            final String lang = codes[langIdx[0]];
+            new Thread(() -> {
+                try {
+                    final List<OpenSubs.Item> found = subs.search(query, lang);
+                    runOnUiThread(() -> {
+                        status.setText(found.isEmpty() ? getString(R.string.no_results) : "");
+                        for (final OpenSubs.Item it : found) {
+                            String label = it.release + (it.hearingImpaired ? "  🦻" : "") + "\n" + it.lang.toUpperCase(Locale.ROOT)
+                                    + "  ·  ↓" + it.downloads + (it.title.isEmpty() ? "" : "  ·  " + it.title);
+                            TextView row = text(label, 14, C_TEXT, false);
+                            row.setPadding(dp(14), dp(10), dp(14), dp(10));
+                            row.setClickable(true);
+                            row.setFocusable(true);
+                            row.setBackground(chipBg(C_FIELD, C_ACCENT, 12));
+                            row.setOnClickListener(v -> downloadSubtitle(it, d, status));
+                            results.addView(row, mt(8));
+                        }
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> status.setText(explain(e)));
+                }
+            }).start();
+        };
+
+        TextView go = chip(getString(R.string.search_go), -1, 48, 16, v -> doSearch.run());
+        go.setBackground(chipBg(C_ACCENT, C_ACCENT, 12));
+        go.setLayoutParams(mt0(48, 12));
+        card.addView(go);
+        q.setOnEditorActionListener((v, actionId, ev) -> { doSearch.run(); return true; });
+        card.addView(status, mt(12));
+        card.addView(results, mt(0));
+
+        present(d, card, true);
+        if (!initial.isEmpty()) doSearch.run();
+    }
+
+    private void downloadSubtitle(final OpenSubs.Item it, final android.app.Dialog d, final TextView status) {
+        status.setText(R.string.downloading);
+        new Thread(() -> {
+            try {
+                String[] nm = new String[1];
+                byte[] b = subs.download(it.fileId, nm);
+                final String text = Srt.decode(b), name = nm[0];
+                runOnUiThread(() -> {
+                    if (loadText(name, text, false)) { d.dismiss(); toast(getString(R.string.subtitle_loaded) + ": " + name); }
+                    else status.setText(R.string.no_subs);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> status.setText(explain(e)));
+            }
+        }).start();
     }
 
     // ---------- player sync ----------

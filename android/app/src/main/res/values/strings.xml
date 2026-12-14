@@ -32,4 +32,25 @@
     <string name="sync_no_position">هذا المشغّل ما بيرسل وقت التشغيل، فما بقدر أزامن معه</string>
     <string name="pick_player">اختر المشغّل</string>
     <string name="sync_lost">انقطع الاتصال بالمشغّل</string>
+    <string name="search_title">🔍 البحث عن ترجمة</string>
+    <string name="search_hint">اسم الفيلم أو المسلسل</string>
+    <string name="search_go">بحث</string>
+    <string name="searching">جاري البحث…</string>
+    <string name="no_results">ما لقيت نتائج. جرّب اسم أقصر أو لغة ثانية.</string>
+    <string name="downloading">جاري تنزيل الترجمة…</string>
+    <string name="lang_ar">عربي</string>
+    <string name="lang_en">English</string>
+    <string name="lang_all">الكل</string>
+    <string name="os_account">حساب OpenSubtitles</string>
+    <string name="os_need_msg">للبحث وتنزيل الترجمات مباشرة من OpenSubtitles بحتاج حسابك المجاني ومفتاح API خاص فيك (بيتخزن على جهازك فقط).\n\n1) سجّل أو ادخل على opensubtitles.com\n2) من صفحة API Consumers أنشئ مفتاح وانسخه\n3) الصقه هنا مع اسم المستخدم وكلمة السر</string>
+    <string name="os_open_keys">فتح صفحة المفاتيح</string>
+    <string name="os_key">API key</string>
+    <string name="os_user">اسم المستخدم</string>
+    <string name="os_pass">كلمة السر</string>
+    <string name="save">حفظ</string>
+    <string name="os_bad_login">المفتاح أو بيانات الدخول غير صحيحة — راجع حساب OpenSubtitles</string>
+    <string name="os_quota">انتهت حصة التنزيل اليومية لحسابك</string>
+    <string name="os_rate">طلبات كثيرة، جرّب بعد شوي</string>
+    <string name="os_net">تعذّر الاتصال بالإنترنت</string>
+    <string name="subtitle_loaded">تم تحميل الترجمة</string>
 </resources>
