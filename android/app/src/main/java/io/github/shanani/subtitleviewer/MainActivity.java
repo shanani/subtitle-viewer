@@ -736,6 +736,13 @@ public class MainActivity extends Activity {
     }
 
     private void downloadSubtitle(final OpenSubs.Item it, final android.app.Dialog d, final TextView status) {
+        if (!subs.hasLogin()) {
+            // the API refuses downloads without an account (503 with an empty body): ask for the login up front
+            d.dismiss();
+            toast(getString(R.string.os_need_login));
+            showAccountDialog(true);
+            return;
+        }
         status.setText(R.string.downloading);
         new Thread(() -> {
             try {
