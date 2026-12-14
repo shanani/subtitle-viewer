@@ -45,17 +45,4 @@ android {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
-
-    // The web app (repo-root index.html) is bundled as an asset.
-    sourceSets.main.assets.srcDirs += "$buildDir/webassets"
-}
-
-def copyWeb = tasks.register('copyWebAssets', Copy) {
-    from("$rootDir/../index.html")
-    into("$buildDir/webassets")
-}
-preBuild.dependsOn copyWeb
-
-dependencies {
-    implementation 'androidx.webkit:webkit:1.11.0'
 }

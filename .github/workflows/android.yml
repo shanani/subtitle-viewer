@@ -1,12 +1,17 @@
 name: Android APK
 
 # Every push builds the APK (downloadable from the run's "Artifacts").
-# A push to main also publishes a GitHub Release "v1.0.<run number>" with the signed APK;
+# A push to main (or a manual run with "release" ticked) also publishes a GitHub Release "v1.0.<run number>" with the signed APK;
 # installed apps check that release on launch and offer the update.
 on:
   push:
     branches: ['**']
   workflow_dispatch:
+    inputs:
+      release:
+        description: 'Publish a GitHub Release (installed apps will offer this update)'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -20,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-      IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
+      PUBLISH: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main') }}
       VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
@@ -51,8 +56,8 @@ jobs:
             echo "::error::SIGNING_PASSWORD must be at least 6 characters."; exit 1
           fi
           if [ ! -f "$ENC" ]; then
-            if [ "$IS_MAIN" != "true" ]; then
-              echo "::warning::No signing key yet (it is created on the first build of main). Using a debug key."
+            if [ "$PUBLISH" != "true" ]; then
+              echo "::warning::No signing key yet (it is created on the first release build from main). Using a debug key."
               echo "signed=false" >> "$GITHUB_OUTPUT"; exit 0
             fi
             echo "Creating the app signing key (first run)…"
@@ -90,7 +95,7 @@ jobs:
           path: out/*.apk
 
       - name: Publish release
-        if: env.IS_MAIN == 'true' && steps.sign.outputs.signed == 'true'
+        if: env.PUBLISH == 'true' && steps.sign.outputs.signed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

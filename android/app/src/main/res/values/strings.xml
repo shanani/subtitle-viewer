@@ -1,4 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Subtitle Viewer</string>
+    <string name="pick_hint">اختر ملف SRT للبدء</string>
+    <string name="no_subs">لم يتم العثور على ترجمة في الملف</string>
+    <string name="no_picker">No file picker on this device. Open the .srt from a file manager and choose Subtitle Viewer.</string>
+    <string name="open_failed">Could not open file</string>
+    <string name="font_size">حجم الخط:</string>
+    <string name="font_color">لون الخط:</string>
+    <string name="text_dir">اتجاه النص:</string>
+    <string name="fix_punct">إصلاح الترقيم المعكوس:</string>
+    <string name="language">اللغة</string>
+    <string name="reversed">ترقيم معكوس</string>
+    <string name="fixed">تم الإصلاح</string>
+    <string name="check_updates">⟳ Check for updates</string>
+    <string name="auto">تلقائي</string>
+    <string name="on">تشغيل</string>
+    <string name="off">إيقاف</string>
 </resources>

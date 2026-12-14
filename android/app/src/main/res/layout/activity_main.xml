@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000">
+
+    <!-- The subtitle text (tap zones handled in code) -->
+    <TextView
+        android:id="@+id/sub"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:textColor="#FFFFFF"
+        android:textStyle="bold"
+        android:includeFontPadding="false"
+        android:focusable="false" />
+
+    <TextView android:id="@+id/seekL" style="@style/Badge"
+        android:layout_gravity="center_vertical|start" android:layout_marginStart="24dp" />
+    <TextView android:id="@+id/seekR" style="@style/Badge"
+        android:layout_gravity="center_vertical|end" android:layout_marginEnd="24dp" />
+    <TextView android:id="@+id/flash" style="@style/Badge"
+        android:layout_gravity="center" android:textSize="30sp" />
+
+    <!-- Top bar -->
+    <LinearLayout
+        android:id="@+id/top"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:background="#E0191919"
+        android:gravity="center_vertical"
+        android:layoutDirection="rtl"
+        android:orientation="horizontal"
+        android:padding="8dp">
+
+        <Button android:id="@+id/open" style="@style/Btn" android:text="📂 اختر ملف SRT" />
+        <TextView android:id="@+id/fname" style="@style/Small"
+            android:layout_width="0dp" android:layout_weight="1"
+            android:ellipsize="end" android:singleLine="true" android:textColor="#AAAAAA" />
+        <Button android:id="@+id/gear" style="@style/Btn" android:text="⚙" />
+    </LinearLayout>
+
+    <!-- Bottom bar -->
+    <LinearLayout
+        android:id="@+id/bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="#E0191919"
+        android:layoutDirection="ltr"
+        android:orientation="vertical"
+        android:padding="8dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <Button android:id="@+id/restart" style="@style/Btn" android:text="⏮" />
+            <Button android:id="@+id/play" style="@style/Btn" android:text="▶" />
+            <TextView android:id="@+id/cur" style="@style/Small" android:text="0:00:00" />
+            <SeekBar android:id="@+id/seek"
+                android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:minHeight="36dp" android:focusable="true" />
+            <TextView android:id="@+id/dur" style="@style/Small" android:text="0:00:00" />
+        </LinearLayout>
+
+        <HorizontalScrollView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:scrollbars="none">
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView style="@style/Small" android:text="Subtitles earlier" />
+                <Button android:id="@+id/offM2" style="@style/Btn" android:text="−2" />
+                <Button android:id="@+id/offM05" style="@style/Btn" android:text="−0.5" />
+                <TextView android:id="@+id/offV" style="@style/Small" android:minWidth="56dp"
+                    android:gravity="center" android:text="0.0s" android:textColor="#FFFFFF" />
+                <Button android:id="@+id/offP05" style="@style/Btn" android:text="+0.5" />
+                <Button android:id="@+id/offP2" style="@style/Btn" android:text="+2" />
+                <TextView style="@style/Small" android:text="later" />
+                <Button android:id="@+id/offReset" style="@style/Btn" android:text="0" />
+            </LinearLayout>
+        </HorizontalScrollView>
+    </LinearLayout>
+</FrameLayout>

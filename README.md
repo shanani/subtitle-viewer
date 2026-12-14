@@ -15,17 +15,16 @@ Full-screen SRT subtitle player — shows only the subtitles on a black screen, 
 ## Use
 Open `index.html` in a browser (or host it, e.g. GitHub Pages).
 
-## Android app (phones, tablets, Android TV)
-The `android/` folder wraps `index.html` in a native app (WebView). It runs full screen, keeps the screen on, works with a TV remote (D-pad, OK, media keys) and appears in the Android TV launcher. You can also open an `.srt` from a file manager with **Open with › Subtitle Viewer**.
+## Android app (native – phones, tablets, Android TV)
+`android/` is a fully **native** Android app (Java, no WebView, no dependencies) with the same features as the web page: black full-screen subtitles, auto-fit font, Arabic/RTL logic, timing offset, double-tap seek, remembers file and position. It adds TV-remote support (D-pad, OK, media keys), a TV launcher banner, keeps the screen on, handles notches/foldables/rotation, and opens `.srt` files via **Open with** / **Share**. The web page (`index.html`) still works on its own.
 
-### Automatic builds
+### Releasing (GitHub Actions)
 `.github/workflows/android.yml` builds the APK on every push:
-- **Any branch:** the APK is attached to the workflow run (Actions › run › *Artifacts*).
-- **`main`:** also publishes a GitHub Release `v1.0.<build number>` with `SubtitleViewer-*.apk`.
+- **Any branch:** APK attached to the run (Actions › run › *Artifacts*).
+- **`main`:** also publishes a Release `v1.0.<build number>` containing `SubtitleViewer-*.apk`.
+- **Manual:** Actions › *Android APK* › *Run workflow* (on `main`, tick *release*).
 
-**One-time setup:** in *Settings › Secrets and variables › Actions*, add a repository secret named `SIGNING_PASSWORD` (any password, 6+ characters). The first build on `main` creates the app's signing key and commits it, encrypted with that password, to `android/signing/release.p12.enc`. Every later build reuses it. Android only installs an update if it's signed with the same key, so don't change this password or delete that file.
+**One-time setup:** add a repository secret `SIGNING_PASSWORD` (Settings › Secrets and variables › Actions › New repository secret; any password, 6+ characters). The first build on `main` creates the signing key and stores it encrypted with that password in `android/signing/release.p12.enc`; all later builds reuse it. Don't change the password or delete the file — Android only accepts updates signed with the same key.
 
 ### Auto-update
-When it starts, the app checks this repo's latest Release. If the version is newer, it asks to download and install it. The first time, Android asks you to allow *Install unknown apps* for Subtitle Viewer. You can also check manually: ⚙ › *Check for updates*.
-
-Install the first APK by downloading it from the Releases page on the device (or `adb install`). After that, updates come through the app.
+On launch the app checks this repo's latest Release; if it is newer it offers to download and install it (first time, Android asks to allow *Install unknown apps* for the app). Manual check: ⚙ › *Check for updates*. Install the very first APK from the Releases page (or `adb install`); after that updates arrive from inside the app.
