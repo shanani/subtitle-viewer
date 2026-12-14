@@ -41,6 +41,7 @@
     <string name="lang_ar">عربي</string>
     <string name="lang_en">English</string>
     <string name="lang_all">الكل</string>
+    <string name="lang_other">🌐 لغات أخرى</string>
     <string name="os_account">حساب OpenSubtitles</string>
     <string name="os_need_msg">للبحث وتنزيل الترجمات من OpenSubtitles بحتاج حسابك المجاني ومفتاح API (بيتخزنوا على جهازك فقط).\n\n1) سجّل أو ادخل على opensubtitles.com\n2) من صفحة API Consumers انسخ المفتاح والصقه هنا\n3) أدخل اسم المستخدم وكلمة السر — البحث بيشتغل بالمفتاح لحاله، لكن التنزيل بيحتاج الحساب</string>
     <string name="os_open_keys">فتح صفحة المفاتيح</string>

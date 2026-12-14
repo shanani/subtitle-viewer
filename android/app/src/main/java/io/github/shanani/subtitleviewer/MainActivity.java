@@ -696,11 +696,16 @@ public class MainActivity extends Activity {
         q.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         card.addView(q, mt(14));
 
-        final String[] codes = {"ar", "en", ""};
-        String saved = prefs.getString("osLang", "ar");
-        final int[] langIdx = {"en".equals(saved) ? 1 : "".equals(saved) ? 2 : 0};
-        card.addView(segmented(new String[]{getString(R.string.lang_ar), getString(R.string.lang_en), getString(R.string.lang_all)},
-                langIdx[0], i -> { langIdx[0] = i; prefs.edit().putString("osLang", codes[i]).apply(); }), mt(10));
+        final String[] langCode = {prefs.getString("osLang", "ar")};
+        final LinearLayout langBox = segmented(new String[]{getString(R.string.lang_ar), getString(R.string.lang_en), getString(R.string.lang_other)}, 0, i -> { });
+        final Runnable applyLang = () -> {
+            String c = langCode[0];
+            int sel = "ar".equals(c) ? 0 : "en".equals(c) ? 1 : 2;
+            for (int j = 0; j < langBox.getChildCount(); j++) langBox.getChildAt(j).setSelected(j == sel);
+            ((TextView) langBox.getChildAt(2)).setText(sel == 2 ? languageName(c) : getString(R.string.lang_other));
+        };
+        applyLang.run();
+        card.addView(langBox, mt(10));
 
         final TextView status = text("", 13, C_MUTED, false);
         final LinearLayout results = new LinearLayout(this);
@@ -717,7 +722,7 @@ public class MainActivity extends Activity {
             if (imm != null) imm.hideSoftInputFromWindow(q.getWindowToken(), 0);
             status.setText(R.string.searching);
             results.removeAllViews();
-            final String lang = codes[langIdx[0]];
+            final String lang = langCode[0];
             new Thread(() -> {
                 try {
                     final List<OpenSubs.Item> found = subs.search(query, lang);
@@ -746,6 +751,26 @@ public class MainActivity extends Activity {
                 }
             }).start();
         };
+
+        for (int j = 0; j < 3; j++) {
+            final int jj = j;
+            langBox.getChildAt(j).setOnClickListener(v -> {
+                if (jj < 2) {
+                    langCode[0] = jj == 0 ? "ar" : "en";
+                    prefs.edit().putString("osLang", langCode[0]).apply();
+                    applyLang.run();
+                    doSearch.run();
+                } else {
+                    android.app.Dialog pd = showLanguagePicker(code -> {
+                        langCode[0] = code;
+                        prefs.edit().putString("osLang", code).apply();
+                        applyLang.run();
+                        doSearch.run();
+                    });
+                    pd.setOnDismissListener(x -> applyLang.run());     // cancelled: show the real selection again
+                }
+            });
+        }
 
         TextView go = chip(getString(R.string.search_go), -1, 48, 16, v -> doSearch.run());
         go.setBackground(chipBg(C_ACCENT, C_ACCENT, 12));
@@ -1209,6 +1234,47 @@ public class MainActivity extends Activity {
         d.show();
         if (w != null) w.getDecorView().setSystemUiVisibility(getWindow().getDecorView().getSystemUiVisibility());
         close.requestFocus();
+    }
+
+    private interface CodePick { void on(String code); }
+
+    /** {OpenSubtitles code, native name · Arabic name} for every language except Arabic / English. */
+    private static final String[][] OTHER_LANGS = {
+            {"", "الكل · All languages"},
+            {"fr", "Français · فرنسي"}, {"es", "Español · إسباني"}, {"de", "Deutsch · ألماني"}, {"it", "Italiano · إيطالي"},
+            {"pt-br", "Português (Brasil) · برتغالي"}, {"pt-pt", "Português (Portugal) · برتغالي"},
+            {"tr", "Türkçe · تركي"}, {"ru", "Русский · روسي"}, {"fa", "فارسی · فارسي"}, {"he", "עברית · عبري"},
+            {"hi", "हिन्दी · هندي"}, {"ur", "اردو · أردو"}, {"bn", "বাংলা · بنغالي"}, {"ta", "தமிழ் · تاميلي"},
+            {"id", "Indonesia · إندونيسي"}, {"ms", "Melayu · ماليزي"}, {"tl", "Filipino · فلبيني"},
+            {"zh-cn", "中文 简体 · صيني مبسّط"}, {"zh-tw", "中文 繁體 · صيني تقليدي"}, {"ja", "日本語 · ياباني"},
+            {"ko", "한국어 · كوري"}, {"th", "ไทย · تايلندي"}, {"vi", "Tiếng Việt · فيتنامي"},
+            {"nl", "Nederlands · هولندي"}, {"pl", "Polski · بولندي"}, {"sv", "Svenska · سويدي"}, {"no", "Norsk · نرويجي"},
+            {"da", "Dansk · دنماركي"}, {"fi", "Suomi · فنلندي"}, {"is", "Íslenska · آيسلندي"},
+            {"el", "Ελληνικά · يوناني"}, {"cs", "Čeština · تشيكي"}, {"sk", "Slovenčina · سلوفاكي"}, {"hu", "Magyar · مجري"},
+            {"ro", "Română · روماني"}, {"bg", "Български · بلغاري"}, {"uk", "Українська · أوكراني"},
+            {"sr", "Српски · صربي"}, {"hr", "Hrvatski · كرواتي"}, {"bs", "Bosanski · بوسني"}, {"sl", "Slovenščina · سلوفيني"},
+            {"mk", "Македонски · مقدوني"}, {"sq", "Shqip · ألباني"}, {"lt", "Lietuvių · ليتواني"}, {"lv", "Latviešu · لاتفي"},
+            {"et", "Eesti · إستوني"}, {"ca", "Català · كتالونية"}, {"ka", "ქართული · جورجي"}, {"hy", "Հայերեն · أرميني"},
+            {"az", "Azərbaycan · أذربيجاني"}, {"kk", "Қазақша · كازاخي"}, {"uz", "Oʻzbek · أوزبكي"},
+            {"ku", "Kurdî · كردي"}, {"sw", "Kiswahili · سواحيلي"}};
+
+    private String languageName(String code) {
+        for (String[] l : OTHER_LANGS) if (l[0].equals(code)) return l[1].split(" · ")[0].replace("All languages", getString(R.string.lang_all));
+        return code.toUpperCase(Locale.ROOT);
+    }
+
+    private android.app.Dialog showLanguagePicker(final CodePick pick) {
+        int n = OTHER_LANGS.length;
+        String[] labels = new String[n + 1];
+        Runnable[] acts = new Runnable[n + 1];
+        String cur = prefs.getString("osLang", "ar");
+        for (int i = 0; i < n; i++) {
+            final String code = OTHER_LANGS[i][0];
+            labels[i] = (code.equals(cur) ? "✓  " : "") + OTHER_LANGS[i][1];
+            acts[i] = () -> pick.on(code);
+        }
+        labels[n] = getString(R.string.cancel);
+        return cardDialog(getString(R.string.lang_other), null, labels, acts, -1);
     }
 
     private void showEncodingPicker() {
