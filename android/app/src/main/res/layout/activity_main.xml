@@ -39,6 +39,7 @@
         <TextView android:id="@+id/fname" style="@style/Small"
             android:layout_width="0dp" android:layout_weight="1"
             android:ellipsize="end" android:singleLine="true" android:textColor="#AAAAAA" />
+        <Button android:id="@+id/syncBtn" style="@style/Btn" android:text="🔗" />
         <Button android:id="@+id/gear" style="@style/Btn" android:text="⚙" />
     </LinearLayout>
 

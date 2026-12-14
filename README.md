@@ -28,3 +28,6 @@ Open `index.html` in a browser (or host it, e.g. GitHub Pages).
 
 ### Auto-update
 On launch the app checks this repo's latest Release; if it is newer it offers to download and install it (first time, Android asks to allow *Install unknown apps* for the app). Manual check: ⚙ › *Check for updates*. Install the very first APK from the Releases page (or `adb install`); after that updates arrive from inside the app.
+
+### Player sync (🔗)
+Tap 🔗 (or ⚙ › *Sync with player*) to make the subtitles follow another app's player (YouTube, VLC, Chrome, a Cast sender…): play/pause and seeking are mirrored automatically, and the ±0.5 / ±2 s buttons fine-tune the timing. The app asks for **Notification access** itself (it opens the right settings page and continues automatically when you come back; on Android 13+ it also guides you through *Allow restricted settings*). It only reads the player's time and state — never notification content. The player must publish its position; live streams and some sites don't.

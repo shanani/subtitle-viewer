@@ -80,11 +80,15 @@ public class MainActivity extends Activity {
     private final Handler h = new Handler(Looper.getMainLooper());
     private Updater updater;
     private android.app.Dialog settingsDialog;
+    private PlayerSync sync;
+    private View syncBtn;
+    private boolean pendingSync, unknownWarned;
     private int saveTick;
 
     private final Runnable hideRunnable = this::hideUI;
     private final Runnable loop = new Runnable() {
         @Override public void run() {
+            if (sync != null && sync.active()) syncTick();
             render();
             if (++saveTick >= 40) { saveTick = 0; savePos(); }
             h.postDelayed(this, 50);
@@ -124,6 +128,12 @@ public class MainActivity extends Activity {
         hideSystemBars();
         wireControls();
         updater = new Updater(this);
+        syncBtn = findViewById(R.id.syncBtn);
+        sync = new PlayerSync(this, h, new PlayerSync.Host() {
+            @Override public void onSyncChanged() { syncBtn.setSelected(sync.active()); }
+            @Override public void onSessionsChanged() { if (sync.isWanted() && !sync.active()) chooseAndAttach(false); }
+        });
+        syncBtn.setOnClickListener(v -> onSyncClicked());
 
         root.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> {
             int w = r - l, hh = bt - t;
@@ -136,12 +146,15 @@ public class MainActivity extends Activity {
         handleIntent(getIntent());
         showUI();
         updater.check(false);
+        // re-arm sync from last time (only if the permission is still granted)
+        if (prefs.getBoolean("syncOn", false) && PlayerSync.hasAccess(this)) { sync.setWanted(); chooseAndAttach(false); }
     }
 
     @Override protected void onResume() {
         super.onResume();
         hideSystemBars();
         updater.onResume();
+        if (pendingSync && PlayerSync.hasAccess(this)) { pendingSync = false; startSync(); }
         h.post(loop);
     }
 
@@ -295,7 +308,7 @@ public class MainActivity extends Activity {
         if (!restore) {
             prefs.edit().putString("srtName", name).putString("srtText", text).apply();
         }
-        offV(); pause(); seek(pos);
+        offV(); pause(); seekLocal(pos);
         relayout();
         return true;
     }
@@ -376,7 +389,7 @@ public class MainActivity extends Activity {
     private void render() {
         if (cues.isEmpty()) return;
         double t = now();
-        if (playing && t >= dur) { pause(); base = t = dur; }
+        if (playing && t >= dur && !sync.active()) { pause(); base = t = dur; }
         int i = Srt.find(cues, t - offset);
         if (i != curIdx) {
             curIdx = i;
@@ -406,9 +419,17 @@ public class MainActivity extends Activity {
         savePos();
     }
 
-    private void toggle() { if (playing) pause(); else play(); }
+    private void toggle() {
+        if (sync.active()) { sync.playPause(); showUI(); return; }   // the player is the master
+        if (playing) pause(); else play();
+    }
 
     private void seek(double t) {
+        if (sync.active()) sync.seekTo(t);
+        seekLocal(t);
+    }
+
+    private void seekLocal(double t) {
         base = Math.max(0, Math.min(dur, t));
         t0 = SystemClock.elapsedRealtime();
         curIdx = -2;
@@ -488,6 +509,163 @@ public class MainActivity extends Activity {
             }
         }
         return super.dispatchKeyEvent(e);
+    }
+
+    // ---------- player sync ----------
+    private void syncTick() {
+        PlayerSync.Pos p = sync.read();
+        if (p == null || cues.isEmpty()) return;
+        if (p.unknown) {
+            if (!unknownWarned) { unknownWarned = true; toast(getString(R.string.sync_no_position)); }
+            return;
+        }
+        unknownWarned = false;
+        base = p.t;
+        t0 = SystemClock.elapsedRealtime();
+        if (p.playing != playing) {
+            playing = p.playing;
+            playBtn.setText(playing ? "❚❚" : "▶");
+            showUI();
+        }
+    }
+
+    private void onSyncClicked() {
+        if (sync.active() || sync.isWanted()) showSyncStatus(); else startSync();
+    }
+
+    /** Asks for the permission the right way if missing, otherwise connects. */
+    private void startSync() {
+        if (!PlayerSync.hasAccess(this)) {
+            pendingSync = true;       // onResume continues automatically once the user returns with access granted
+            showAccessDialog();
+            return;
+        }
+        prefs.edit().putBoolean("syncOn", true).apply();
+        sync.setWanted();
+        chooseAndAttach(true);
+    }
+
+    private void stopSync() {
+        pendingSync = false;
+        prefs.edit().putBoolean("syncOn", false).apply();
+        sync.stop();
+        playing = false;
+        playBtn.setText("▶");
+        toast(getString(R.string.sync_off));
+    }
+
+    private void chooseAndAttach(boolean allowDialog) {
+        List<android.media.session.MediaController> c = sync.candidates();
+        if (c.isEmpty()) { if (allowDialog) toast(getString(R.string.sync_waiting)); return; }
+        android.media.session.MediaController pick = null;
+        String pref = prefs.getString("syncPkg", null);
+        for (android.media.session.MediaController m : c) if (m.getPackageName().equals(pref)) pick = m;
+        if (pick == null) {
+            List<android.media.session.MediaController> playingNow = new ArrayList<>();
+            for (android.media.session.MediaController m : c) {
+                android.media.session.PlaybackState st = m.getPlaybackState();
+                if (st != null && st.getState() == android.media.session.PlaybackState.STATE_PLAYING) playingNow.add(m);
+            }
+            if (playingNow.size() == 1) pick = playingNow.get(0);
+            else if (c.size() == 1) pick = c.get(0);
+        }
+        if (pick != null) { attachTo(pick); return; }
+        if (!allowDialog) return;
+        // several players: let the user choose
+        String[] labels = new String[c.size() + 1];
+        Runnable[] acts = new Runnable[c.size() + 1];
+        for (int i = 0; i < c.size(); i++) {
+            final android.media.session.MediaController m = c.get(i);
+            String t = PlayerSync.titleOf(m);
+            labels[i] = sync.labelOf(m) + (t.isEmpty() ? "" : "  —  " + t);
+            acts[i] = () -> attachTo(m);
+        }
+        labels[c.size()] = getString(R.string.cancel);
+        cardDialog(getString(R.string.pick_player), null, labels, acts, -1);
+    }
+
+    private void attachTo(android.media.session.MediaController m) {
+        prefs.edit().putString("syncPkg", m.getPackageName()).apply();
+        unknownWarned = false;
+        sync.attach(m);
+        toast(getString(R.string.sync_connected) + ": " + sync.label());
+    }
+
+    private String syncStatus() {
+        if (sync.active()) {
+            String t = sync.title();
+            return getString(R.string.sync_connected) + ": " + sync.label() + (t.isEmpty() ? "" : "  —  " + t);
+        }
+        return sync.isWanted() ? getString(R.string.sync_waiting) : getString(R.string.sync_off);
+    }
+
+    private void showSyncStatus() {
+        cardDialog(getString(R.string.sync_title), syncStatus(),
+                new String[]{getString(R.string.sync_stop), getString(R.string.cancel)},
+                new Runnable[]{this::stopSync, null}, 0);
+    }
+
+    private void showAccessDialog() {
+        final boolean restricted = Build.VERSION.SDK_INT >= 33;
+        String msg = getString(R.string.sync_need_msg) + (restricted ? getString(R.string.sync_restricted) : "");
+        List<String> labels = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        labels.add(getString(R.string.open_access));
+        acts.add(() -> {
+            try { startActivity(sync.accessIntent()); }
+            catch (Exception e) {
+                try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); }
+                catch (Exception e2) { toast(getString(R.string.no_picker)); }
+            }
+        });
+        if (restricted) {
+            labels.add(getString(R.string.app_info));
+            acts.add(() -> startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName()))));
+        }
+        labels.add(getString(R.string.cancel));
+        acts.add(() -> pendingSync = false);
+        cardDialog(getString(R.string.sync_need_title), msg, labels.toArray(new String[0]), acts.toArray(new Runnable[0]), 0);
+    }
+
+    /** Styled popup: title, optional message, and a column of full-width buttons (index `primary` highlighted). */
+    private android.app.Dialog cardDialog(String title, String msg, String[] labels, final Runnable[] actions, int primary) {
+        final android.app.Dialog d = new android.app.Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
+        int screenW = root.getWidth() > 0 ? root.getWidth() : getResources().getDisplayMetrics().widthPixels;
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        card.setBackground(shape(C_CARD, 22, 0, 0));
+        card.setPadding(dp(22), dp(20), dp(22), dp(20));
+        card.addView(text(title, 20, Color.WHITE, true));
+        if (msg != null) {
+            TextView m = text(msg, 15, C_TEXT, false);
+            m.setLineSpacing(0, 1.25f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(12);
+            card.addView(m, lp);
+        }
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextView b = chip(labels[i], -1, 48, 16, v -> { d.dismiss(); if (actions[idx] != null) actions[idx].run(); });
+            b.setBackground(chipBg(i == primary ? C_ACCENT : C_FIELD, C_ACCENT, 12));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48));
+            lp.topMargin = dp(i == 0 ? 18 : 10);
+            b.setLayoutParams(lp);
+            card.addView(b);
+        }
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.addView(card, new ScrollView.LayoutParams(-1, -2));
+        d.setContentView(sv);
+        Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setLayout(Math.min(dp(440), (int) (screenW * 0.92f)), ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setDimAmount(0.65f);
+        }
+        d.show();
+        return d;
     }
 
     // ---------- settings dialog ----------
@@ -595,6 +773,22 @@ public class MainActivity extends Activity {
         close.setBackground(chipBg(Color.TRANSPARENT, C_ACCENT, 22));
         head.addView(close);
         card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        // player sync
+        LinearLayout syncBox = new LinearLayout(this);
+        syncBox.setOrientation(LinearLayout.VERTICAL);
+        TextView st = text(syncStatus(), 14, sync.active() ? 0xFF76FF03 : C_TEXT, false);
+        syncBox.addView(st, new LinearLayout.LayoutParams(-1, -2));
+        final boolean on = sync.active() || sync.isWanted();
+        TextView sb = chip(getString(on ? R.string.sync_stop : R.string.sync_connect), -1, 46, 15, v -> {
+            d.dismiss();
+            if (on) stopSync(); else startSync();
+        });
+        sb.setBackground(chipBg(on ? C_FIELD : C_ACCENT, C_ACCENT, 12));
+        LinearLayout.LayoutParams sbl = new LinearLayout.LayoutParams(-1, dp(46));
+        sbl.topMargin = dp(10);
+        syncBox.addView(sb, sbl);
+        section(card, getString(R.string.sync_title), syncBox);
 
         // font size  [ − | 100% | + ]
         final TextView sizeV = text(scale + "%", 18, Color.WHITE, true);

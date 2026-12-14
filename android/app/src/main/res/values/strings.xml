@@ -17,4 +17,19 @@
     <string name="on">تشغيل</string>
     <string name="off">إيقاف</string>
     <string name="settings_title">الإعدادات</string>
+    <string name="sync_title">المزامنة مع المشغّل</string>
+    <string name="sync_connect">🔗 ربط بالمشغّل</string>
+    <string name="sync_stop">إيقاف المزامنة</string>
+    <string name="sync_off">غير متصل</string>
+    <string name="sync_waiting">بانتظار تشغيل فيديو… (شغّله بأي تطبيق وراح يرتبط تلقائيًا)</string>
+    <string name="sync_connected">متصل</string>
+    <string name="sync_need_title">السماح بقراءة المشغّل</string>
+    <string name="sync_need_msg">عشان الترجمة تتزامن تلقائيًا مع الفيديو، التطبيق بحاجة إذن «الوصول إلى الإشعارات». رح أفتح لك الصفحة المناسبة: فعّل Subtitle Viewer ثم ارجع للتطبيق وبكمّل لحاله.\n\nالتطبيق بيقرأ فقط وقت المشغّل وحالته (تشغيل/إيقاف)، وما بيقرأ ولا بيحفظ محتوى إشعاراتك.</string>
+    <string name="sync_restricted">\n\nإذا كان الخيار رمادي أو ظهرت رسالة «إعداد مقيّد»: اضغط «معلومات التطبيق»، ثم ⋮ بالأعلى › «السماح بالإعدادات المقيّدة»، وبعدها ارجع وفعّل الإذن.</string>
+    <string name="open_access">فتح صفحة الإذن</string>
+    <string name="app_info">معلومات التطبيق</string>
+    <string name="cancel">إلغاء</string>
+    <string name="sync_no_position">هذا المشغّل ما بيرسل وقت التشغيل، فما بقدر أزامن معه</string>
+    <string name="pick_player">اختر المشغّل</string>
+    <string name="sync_lost">انقطع الاتصال بالمشغّل</string>
 </resources>
