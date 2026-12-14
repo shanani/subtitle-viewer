@@ -1,0 +1,61 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Version comes from CI (-PversionCode=<run number>); local builds default to 1.
+def vCode = (project.findProperty('versionCode') ?: '1').toString().toInteger()
+// GitHub repo whose Releases are checked for updates ("owner/name").
+def updateRepo = (project.findProperty('updateRepo') ?: 'shanani/subtitle-viewer').toString()
+
+android {
+    namespace 'io.github.shanani.subtitleviewer'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'io.github.shanani.subtitleviewer'
+        minSdk 21
+        targetSdk 35
+        versionCode vCode
+        versionName "1.0.${vCode}"
+        buildConfigField 'String', 'UPDATE_REPO', "\"${updateRepo}\""
+    }
+
+    signingConfigs {
+        release {
+            def ks = System.getenv('SIGNING_KEYSTORE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('SIGNING_PASSWORD')
+                keyAlias 'subtitleviewer'
+                keyPassword System.getenv('SIGNING_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv('SIGNING_KEYSTORE') ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    buildFeatures { buildConfig true }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    // The web app (repo-root index.html) is bundled as an asset.
+    sourceSets.main.assets.srcDirs += "$buildDir/webassets"
+}
+
+def copyWeb = tasks.register('copyWebAssets', Copy) {
+    from("$rootDir/../index.html")
+    into("$buildDir/webassets")
+}
+preBuild.dependsOn copyWeb
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.11.0'
+}

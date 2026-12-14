@@ -1,0 +1,100 @@
+name: Android APK
+
+# Every push builds the APK (downloadable from the run's "Artifacts").
+# A push to main also publishes a GitHub Release "v1.0.<run number>" with the signed APK;
+# installed apps check that release on launch and offer the update.
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+      IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
+      VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      # The signing key is created once, stored encrypted (with SIGNING_PASSWORD) in
+      # android/signing/release.p12.enc, and reused for every build, so updates install
+      # over the old app. Without SIGNING_PASSWORD a throwaway debug key is used
+      # (fine for testing, but no Release is published).
+      - name: Prepare signing key
+        id: sign
+        run: |
+          ENC=android/signing/release.p12.enc
+          KS="$RUNNER_TEMP/release.p12"
+          if [ -z "$SIGNING_PASSWORD" ]; then
+            echo "::warning::Secret SIGNING_PASSWORD is not set: building with a debug key; no Release will be published."
+            echo "signed=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ ${#SIGNING_PASSWORD} -lt 6 ]; then
+            echo "::error::SIGNING_PASSWORD must be at least 6 characters."; exit 1
+          fi
+          if [ ! -f "$ENC" ]; then
+            if [ "$IS_MAIN" != "true" ]; then
+              echo "::warning::No signing key yet (it is created on the first build of main). Using a debug key."
+              echo "signed=false" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            echo "Creating the app signing key (first run)…"
+            keytool -genkeypair -v -storetype PKCS12 -keystore "$KS" -alias subtitleviewer \
+              -keyalg RSA -keysize 4096 -validity 36500 \
+              -storepass "$SIGNING_PASSWORD" -keypass "$SIGNING_PASSWORD" \
+              -dname "CN=Subtitle Viewer, O=shanani"
+            mkdir -p android/signing
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in "$KS" -out "$ENC" -pass env:SIGNING_PASSWORD
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "$ENC"
+            git commit -m "Add encrypted APK signing key [skip ci]"
+            git push
+          else
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$ENC" -out "$KS" -pass env:SIGNING_PASSWORD \
+              || { echo "::error::Could not decrypt the signing key: SIGNING_PASSWORD differs from the one used to create it."; exit 1; }
+          fi
+          echo "SIGNING_KEYSTORE=$KS" >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK
+        working-directory: android
+        run: gradle --no-daemon assembleRelease -PversionCode=$VERSION_CODE -PupdateRepo=${{ github.repository }}
+
+      - name: Rename APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk "out/SubtitleViewer-v1.0.$VERSION_CODE.apk"
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SubtitleViewer-v1.0.${{ github.run_number }}
+          path: out/*.apk
+
+      - name: Publish release
+        if: env.IS_MAIN == 'true' && steps.sign.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.$VERSION_CODE"
+          MSG="$(git log -1 --pretty=%B "$GITHUB_SHA" | head -20)"
+          gh release create "$TAG" out/*.apk --target "$GITHUB_SHA" --title "Subtitle Viewer $TAG" \
+            --notes "$MSG" --latest

@@ -37,6 +37,7 @@
   .badge.on{opacity:1}
   #seekL{left:6vw} #seekR{right:6vw}
   #flash{left:50%;transform:translate(-50%,-50%);font-size:34px;padding:18px 24px}
+  button:focus-visible,.btn:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #4fa3ff;outline-offset:2px}
 </style>
 </head>
 <body>
@@ -45,7 +46,7 @@
 <div id="ui">
   <div class="panel" id="top">
     <div class="row">
-      <label class="btn">📂 اختر ملف SRT<input type="file" id="file" accept=".srt,text/plain" hidden></label>
+      <label class="btn" id="fileBtn" tabindex="0">📂 اختر ملف SRT<input type="file" id="file" accept=".srt,text/plain" hidden></label>
       <span id="fname"></span>
       <span class="spacer"></span>
       <button id="gear" title="الإعدادات">⚙</button>
@@ -67,6 +68,9 @@
         </select>
       </div>
       <span class="time" id="langV"></span>
+      <div class="grp" id="appGrp" hidden>
+        <span class="time" id="appVer"></span><button id="updBtn">⟳ التحقق من التحديثات</button>
+      </div>
     </div>
   </div>
   <div class="panel" id="bar" dir="ltr">
@@ -93,6 +97,7 @@
 const $ = id => document.getElementById(id);
 const stage=$('stage'), sub=$('sub'), ui=$('ui'), seekEl=$('seek');
 const LH = 1.25;
+const IN_APP = /SubtitleViewerApp\//.test(navigator.userAgent) && !!window.AndroidApp;
 const S = { scale: 100, color: '#ffffff', dir: 'auto', fix: 'auto' };
 try { Object.assign(S, JSON.parse(localStorage.getItem('srtViewer2') || '{}')); } catch {}
 const save = () => { try { localStorage.setItem('srtViewer2', JSON.stringify(S)); } catch {} };
@@ -145,14 +150,24 @@ function loadText(name, text){
   pause(); seek(same ? (+pos.t || 0) : 0);
   return true;
 }
+function openBuffer(name, buf){
+  const text = decode(buf);
+  if (loadText(name, text)) {
+    try { localStorage.setItem('srtFile', JSON.stringify({ name, text })); } catch {}
+  }
+}
 $('file').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
-  const text = decode(await f.arrayBuffer());
+  const buf = await f.arrayBuffer();
   e.target.value = '';
-  if (loadText(f.name, text)) {
-    try { localStorage.setItem('srtFile', JSON.stringify({ name: f.name, text })); } catch {}
-  }
+  openBuffer(f.name, buf);
 });
+// Android app: file opened via "Open with" / "Share" (base64 bytes)
+window.openSubtitleFile = (name, b64) => {
+  const bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  openBuffer(name, bytes.buffer);
+};
 
 // ---------- Save position ----------
 function savePos(){
@@ -324,6 +339,7 @@ const isHidden = () => ui.classList.contains('hide');
 function hideUI(){
   if (!playing || overPanel) return;
   $('settings').hidden = true;
+  if (IN_APP && document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   ui.classList.add('hide'); document.body.style.cursor = 'none';
 }
 function showUI(){
@@ -368,16 +384,35 @@ document.querySelectorAll('.panel').forEach(p => {
 });
 addEventListener('keydown', e => {
   showUI();
+  // TV remote / media keys
+  if (e.key === 'MediaPlayPause') { e.preventDefault(); toggle(); return; }
+  if (e.key === 'MediaPlay') { e.preventDefault(); play(); return; }
+  if (e.key === 'MediaPause' || e.key === 'MediaStop') { e.preventDefault(); pause(); return; }
+  if (e.key === 'MediaFastForward') { e.preventDefault(); stepSeek('R'); return; }
+  if (e.key === 'MediaRewind') { e.preventDefault(); stepSeek('L'); return; }
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.target.id === 'fileBtn' && e.key === 'Enter') { $('file').click(); return; }
+  // In the app (TV remote), arrows move between buttons when one is focused
+  const onCtl = IN_APP && e.target !== document.body && e.target.closest && e.target.closest('button,label');
   if (e.code === 'Space') { e.preventDefault(); toggle(); }
+  else if (e.key === 'Enter' && !onCtl) { e.preventDefault(); toggle(); }
+  else if (onCtl) return;
   else if (e.key === 'ArrowRight') stepSeek('R');
   else if (e.key === 'ArrowLeft') stepSeek('L');
+  else if (IN_APP && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); $('play').focus(); }
   else if (e.key === 'f') toggleFs();
 });
 
 function fmt(t){
   t = Math.max(0, Math.floor(t));
   return Math.floor(t / 3600) + ':' + String(Math.floor(t / 60) % 60).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+}
+// ---------- Android app ----------
+if (IN_APP) {
+  $('fsBtn').hidden = true;                        // the app is always full screen
+  $('appGrp').hidden = false;
+  $('appVer').textContent = 'v' + AndroidApp.version();
+  $('updBtn').onclick = () => AndroidApp.checkUpdate();
 }
 applyFont();
 try {
