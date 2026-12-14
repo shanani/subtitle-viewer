@@ -738,36 +738,54 @@ public class MainActivity extends Activity {
         if (bold) sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
+    private long apiDownUntil;     // after an API 5xx, go straight to the direct link for a while
+
+    /** API download first (if logged in), then the direct link; on total failure offer the file/page in the browser. */
     private void downloadSubtitle(final OpenSubs.Item it, final android.app.Dialog d, final TextView status, final LinearLayout results) {
-        if (!subs.hasLogin()) {
-            // the API refuses downloads without an account (503 with an empty body): ask for the login up front
-            d.dismiss();
-            toast(getString(R.string.os_need_login));
-            showAccountDialog(true);
-            return;
-        }
         status.setText(R.string.downloading);
         new Thread(() -> {
-            try {
-                String[] nm = new String[1];
-                byte[] b = subs.download(it.fileId, nm);
-                final String text = Srt.decode(b), name = nm[0];
-                runOnUiThread(() -> {
-                    if (loadText(name, text, false)) { d.dismiss(); toast(getString(R.string.subtitle_loaded) + ": " + name); }
-                    else status.setText(R.string.no_subs);
-                });
-            } catch (Exception e) {
-                runOnUiThread(() -> {
-                    status.setText(explain(e));
-                    // the site's download service is down/overloaded: offer its web page so the file can be saved from the browser
-                    if (!it.pageUrl.isEmpty() && e instanceof OpenSubs.Err && ((OpenSubs.Err) e).code >= 500) {
-                        TextView web = chip(getString(R.string.open_in_browser), -1, 46, 15, v -> openUrl(it.pageUrl));
-                        web.setBackground(chipBg(C_FIELD, C_ACCENT, 12));
-                        web.setLayoutParams(mt0(46, 8));
-                        results.addView(web, 0);
-                    }
-                });
+            String[] nm = new String[1];
+            byte[] b = null;
+            Exception firstErr = null;
+            if (subs.hasLogin() && System.currentTimeMillis() > apiDownUntil) {
+                try {
+                    b = subs.download(it.fileId, nm);
+                } catch (Exception e) {
+                    firstErr = e;
+                    if (e instanceof OpenSubs.Err && ((OpenSubs.Err) e).code >= 500) apiDownUntil = System.currentTimeMillis() + 10 * 60 * 1000L;
+                }
             }
+            if (b == null && it.legacyId > 0) {
+                try {
+                    b = subs.downloadDirect(it.legacyId, nm);
+                } catch (Exception e) {
+                    if (firstErr == null) firstErr = e;
+                }
+            }
+            final byte[] data = b;
+            final Exception err = firstErr != null ? firstErr : new OpenSubs.Err(0, getString(R.string.no_direct_link));
+            final String name = nm[0] != null ? nm[0] : it.name;
+            runOnUiThread(() -> {
+                if (data != null) {
+                    if (loadText(name, Srt.decode(data), false)) { d.dismiss(); toast(getString(R.string.subtitle_loaded) + ": " + name); }
+                    else status.setText(R.string.no_subs);
+                    return;
+                }
+                status.setText(explain(err));
+                // last resort: the exact file / its page in the browser (then Open with › Subtitle Viewer)
+                if (!it.pageUrl.isEmpty()) {
+                    TextView web = chip(getString(R.string.open_in_browser), -1, 46, 15, v -> openUrl(it.pageUrl));
+                    web.setBackground(chipBg(C_FIELD, C_ACCENT, 12));
+                    web.setLayoutParams(mt0(46, 8));
+                    results.addView(web, 0);
+                }
+                if (it.legacyId > 0) {
+                    TextView direct = chip(getString(R.string.open_direct), -1, 46, 15, v -> openUrl(OpenSubs.directUrl(it.legacyId)));
+                    direct.setBackground(chipBg(C_ACCENT, C_ACCENT, 12));
+                    direct.setLayoutParams(mt0(46, 8));
+                    results.addView(direct, 0);
+                }
+            });
         }).start();
     }
 

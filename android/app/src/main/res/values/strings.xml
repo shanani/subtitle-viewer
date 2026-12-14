@@ -54,6 +54,8 @@
     <string name="os_busy_hint">إذا تكرر الخطأ: افتح 👤 وأضف اسم المستخدم وكلمة السر، لأن التنزيل بدون حساب قد لا يكون مسموحًا.</string>
     <string name="os_cf">خدمة التنزيل عند OpenSubtitles مضغوطة حاليًا (Cloudflare: Service Temporarily Unavailable) — المشكلة من جهتهم ومؤقتة. جرّب بعد شوي، أو نزّل الملف من المتصفح بالزر تحت وافتحه بالتطبيق.</string>
     <string name="open_in_browser">🌐 فتح صفحة الترجمة بالمتصفح</string>
+    <string name="open_direct">⬇ تنزيل نفس الملف مباشرة بالمتصفح</string>
+    <string name="no_direct_link">ما في رابط تنزيل متاح لهذه الترجمة</string>
     <string name="os_quota">انتهت حصة التنزيل اليومية لحسابك</string>
     <string name="os_rate">طلبات كثيرة، جرّب بعد شوي</string>
     <string name="os_net">تعذّر الاتصال بالإنترنت</string>

@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -16,6 +17,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 /**
  * Minimal OpenSubtitles.com REST API v1 client (search + download).
@@ -24,6 +28,7 @@ import java.util.regex.Pattern;
 final class OpenSubs {
     static final class Item {
         int fileId, downloads;
+        long legacyId;
         String name = "", release = "", lang = "", title = "", pageUrl = "";
         boolean hearingImpaired;
     }
@@ -76,6 +81,7 @@ final class OpenSubs {
             it.downloads = a.optInt("download_count");
             it.hearingImpaired = a.optBoolean("hearing_impaired");
             it.pageUrl = a.optString("url", "");
+            it.legacyId = a.optLong("legacy_subtitle_id", 0);
             JSONObject fd = a.optJSONObject("feature_details");
             if (fd != null) it.title = fd.optString("title", "") + (fd.optInt("year") > 0 ? " (" + fd.optInt("year") + ")" : "");
             if (it.fileId > 0) out.add(it);
@@ -100,6 +106,43 @@ final class OpenSubs {
         if (link.isEmpty()) throw new Err(0, r.optString("message", "no download link"));
         nameOut[0] = r.optString("file_name", "subtitle.srt");
         return req("file", "GET", link, null, null, false);     // file host: no API key / token sent
+    }
+
+    // ---------- direct (legacy) download: no API, no login, no quota ----------
+    static String directUrl(long legacyId) { return "https://dl.opensubtitles.org/en/download/sub/" + legacyId; }
+
+    byte[] downloadDirect(long legacyId, String[] nameOut) throws Exception {
+        return extract(req("direct", "GET", directUrl(legacyId), null, null, false), nameOut);
+    }
+
+    /** The direct link serves a zip (or gzip / plain .srt). Returns the subtitle bytes. */
+    static byte[] extract(byte[] d, String[] nameOut) throws Exception {
+        if (d.length > 3 && d[0] == 'P' && d[1] == 'K') {
+            byte[] best = null;
+            String bestName = null;
+            try (ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(d))) {
+                ZipEntry e;
+                while ((e = z.getNextEntry()) != null) {
+                    String n = e.getName().toLowerCase(Locale.ROOT);
+                    if (e.isDirectory() || !(n.endsWith(".srt") || n.endsWith(".sub") || n.endsWith(".txt") || n.endsWith(".ass"))) continue;
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    byte[] buf = new byte[16384];
+                    int k;
+                    while ((k = z.read(buf)) > 0) out.write(buf, 0, k);
+                    if (best == null || out.size() > best.length) { best = out.toByteArray(); bestName = e.getName(); }
+                }
+            }
+            if (best == null) throw new Err(0, "no subtitle inside the zip");
+            nameOut[0] = bestName;
+            return best;
+        }
+        if (d.length > 2 && (d[0] & 0xFF) == 0x1F && (d[1] & 0xFF) == 0x8B) {
+            try (GZIPInputStream g = new GZIPInputStream(new ByteArrayInputStream(d))) { return readAll(g); }
+        }
+        int i = 0;
+        while (i < d.length && (d[i] == ' ' || d[i] == '\n' || d[i] == '\r' || d[i] == '\t')) i++;
+        if (i < d.length && d[i] == '<') throw new Err(0, "the site returned a web page instead of the file");
+        return d;
     }
 
     private String base() {
