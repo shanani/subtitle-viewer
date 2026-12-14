@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
 final class OpenSubs {
     static final class Item {
         int fileId, downloads;
-        String name = "", release = "", lang = "", title = "";
+        String name = "", release = "", lang = "", title = "", pageUrl = "";
         boolean hearingImpaired;
     }
 
@@ -75,6 +75,7 @@ final class OpenSubs {
             it.lang = a.optString("language", "");
             it.downloads = a.optInt("download_count");
             it.hearingImpaired = a.optBoolean("hearing_impaired");
+            it.pageUrl = a.optString("url", "");
             JSONObject fd = a.optJSONObject("feature_details");
             if (fd != null) it.title = fd.optString("title", "") + (fd.optInt("year") > 0 ? " (" + fd.optInt("year") + ")" : "");
             if (it.fileId > 0) out.add(it);

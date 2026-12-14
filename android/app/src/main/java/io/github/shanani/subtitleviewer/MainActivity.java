@@ -538,6 +538,8 @@ public class MainActivity extends Activity {
         if (e instanceof OpenSubs.Err) {
             OpenSubs.Err oe = (OpenSubs.Err) e;
             int c = oe.code;
+            if ((c == 502 || c == 503 || c == 504) && oe.detail.toLowerCase(Locale.ROOT).contains("cloudflare"))
+                return getString(R.string.os_cf) + "\n[" + c + " · " + oe.step + "]";
             if (c == 502 || c == 503 || c == 504)
                 return getString(R.string.os_busy) + " [" + c + " · " + oe.step + " · login=" + (subs.hasLogin() ? "✔" : "✘")
                         + (oe.getMessage() == null ? "" : " · " + oe.getMessage()) + (oe.detail.isEmpty() ? "" : " · " + oe.detail) + "]" + (subs.hasLogin() ? "" : "\n" + getString(R.string.os_busy_hint));
@@ -705,7 +707,7 @@ public class MainActivity extends Activity {
                             row.setClickable(true);
                             row.setFocusable(true);
                             row.setBackground(chipBg(C_FIELD, C_ACCENT, 12));
-                            row.setOnClickListener(v -> downloadSubtitle(it, d, status));
+                            row.setOnClickListener(v -> downloadSubtitle(it, d, status, results));
                             results.addView(row, mt(8));
                         }
                     });
@@ -736,7 +738,7 @@ public class MainActivity extends Activity {
         if (bold) sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
-    private void downloadSubtitle(final OpenSubs.Item it, final android.app.Dialog d, final TextView status) {
+    private void downloadSubtitle(final OpenSubs.Item it, final android.app.Dialog d, final TextView status, final LinearLayout results) {
         if (!subs.hasLogin()) {
             // the API refuses downloads without an account (503 with an empty body): ask for the login up front
             d.dismiss();
@@ -755,7 +757,16 @@ public class MainActivity extends Activity {
                     else status.setText(R.string.no_subs);
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> status.setText(explain(e)));
+                runOnUiThread(() -> {
+                    status.setText(explain(e));
+                    // the site's download service is down/overloaded: offer its web page so the file can be saved from the browser
+                    if (!it.pageUrl.isEmpty() && e instanceof OpenSubs.Err && ((OpenSubs.Err) e).code >= 500) {
+                        TextView web = chip(getString(R.string.open_in_browser), -1, 46, 15, v -> openUrl(it.pageUrl));
+                        web.setBackground(chipBg(C_FIELD, C_ACCENT, 12));
+                        web.setLayoutParams(mt0(46, 8));
+                        results.addView(web, 0);
+                    }
+                });
             }
         }).start();
     }
