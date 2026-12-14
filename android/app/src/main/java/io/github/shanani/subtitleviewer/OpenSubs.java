@@ -124,7 +124,7 @@ final class OpenSubs {
                 ZipEntry e;
                 while ((e = z.getNextEntry()) != null) {
                     String n = e.getName().toLowerCase(Locale.ROOT);
-                    if (e.isDirectory() || !(n.endsWith(".srt") || n.endsWith(".sub") || n.endsWith(".txt") || n.endsWith(".ass"))) continue;
+                    if (e.isDirectory() || !(n.endsWith(".srt") || n.endsWith(".sub") || n.endsWith(".txt") || n.endsWith(".ass") || n.endsWith(".ssa") || n.endsWith(".vtt") || n.endsWith(".sbv"))) continue;
                     ByteArrayOutputStream out = new ByteArrayOutputStream();
                     byte[] buf = new byte[16384];
                     int k;
