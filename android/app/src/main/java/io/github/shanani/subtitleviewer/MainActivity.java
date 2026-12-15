@@ -86,11 +86,15 @@ public class MainActivity extends Activity {
     private View syncBtn;
     private boolean pendingSync, unknownWarned;
     private int saveTick;
+    private long lastActiveAt;
+    private boolean keepOn;
+    private static final long AWAKE_GRACE_MS = 2 * 60 * 1000;
 
     private final Runnable hideRunnable = this::hideUI;
     private final Runnable loop = new Runnable() {
         @Override public void run() {
             if (sync != null && sync.active()) syncTick();
+            updateKeepAwake();
             render();
             if (++saveTick >= 40) { saveTick = 0; savePos(); }
             h.postDelayed(this, 50);
@@ -101,7 +105,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        lastActiveAt = SystemClock.uptimeMillis();       // keep-awake is managed in updateKeepAwake()
         setContentView(R.layout.activity_main);
         prefs = getSharedPreferences("srtViewer", MODE_PRIVATE);
         scale = prefs.getInt("scale", 100);
@@ -162,6 +166,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        lastActiveAt = SystemClock.uptimeMillis();
         hideSystemBars();
         updater.onResume();
         if (pendingSync && PlayerSync.hasAccess(this)) { pendingSync = false; startSync(); }
@@ -414,6 +419,17 @@ public class MainActivity extends Activity {
         float fs = Math.max(6, Math.round(baseFs * scale / 100f));
         if (!fits(sub.getText(), fs)) fs = maxFit(sub.getText(), fs);
         sub.setTextSize(TypedValue.COMPLEX_UNIT_PX, fs);
+    }
+
+    /** Screen stays on while playing (or following a playing player) and for 2 minutes after; then the normal timeout applies. */
+    private void updateKeepAwake() {
+        long now = SystemClock.uptimeMillis();
+        if (playing) lastActiveAt = now;
+        boolean want = playing || now - lastActiveAt < AWAKE_GRACE_MS;
+        if (want == keepOn) return;
+        keepOn = want;
+        if (want) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     // ---------- playback ----------
