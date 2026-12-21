@@ -34,3 +34,6 @@ Tap 🔗 (or ⚙ › *Sync with player*) to make the subtitles follow another ap
 
 ### Subtitle search (🔍)
 Tap 🔍 to search OpenSubtitles directly. The query is pre-filled from the title of the player you're synced with (or the loaded file name); pick a language, tap a result, and it downloads and loads. First use asks for your own free OpenSubtitles API key + account (opensubtitles.com › API consumers); they are stored only on your device, never in this repo.
+
+### History & player switching
+The last 10 loaded/downloaded subtitles are kept on the device: tap the file name (or long-press the 📂 button, or 🕘 in the search window) to reload one. Long-press 🔗 to switch the synced player; by default the app follows whichever player is actually playing, and picking one by hand pins it.

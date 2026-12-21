@@ -73,6 +73,7 @@ final class PlayerSync {
     // ---------- lifecycle ----------
     boolean isWanted() { return wanted; }
     boolean active() { return ctl != null; }
+    MediaController current() { return ctl; }
 
     void setWanted() {
         wanted = true;

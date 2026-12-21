@@ -94,6 +94,7 @@ public class MainActivity extends Activity {
     private final Runnable loop = new Runnable() {
         @Override public void run() {
             if (sync != null && sync.active()) syncTick();
+            if (sync != null && sync.isWanted()) autoSwitchTick();
             updateKeepAwake();
             render();
             if (++saveTick >= 40) { saveTick = 0; savePos(); }
@@ -128,6 +129,12 @@ public class MainActivity extends Activity {
         openBtn = findViewById(R.id.open);
         seekBar = findViewById(R.id.seek);
         sub.setLineSpacing(0, LSM);
+        sub.setGravity(Gravity.CENTER);
+        sub.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        if (Build.VERSION.SDK_INT >= 23) {
+            sub.setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED);          // two lines of similar width look centred
+            sub.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
+        }
         sub.setTextColor(color);
 
         keepClearOfCutout();
@@ -140,6 +147,7 @@ public class MainActivity extends Activity {
             @Override public void onSessionsChanged() { if (sync.isWanted() && !sync.active()) chooseAndAttach(false); }
         });
         syncBtn.setOnClickListener(v -> onSyncClicked());
+        syncBtn.setOnLongClickListener(v -> { showPlayerPicker(); return true; });      // long-press: switch player
         subs = new OpenSubs(prefs);
         findViewById(R.id.searchBtn).setOnClickListener(v -> onSearchClicked());
 
@@ -201,6 +209,9 @@ public class MainActivity extends Activity {
     // ---------- wiring ----------
     private void wireControls() {
         openBtn.setOnClickListener(v -> openPicker());
+        openBtn.setOnLongClickListener(v -> { showHistory(); return true; });
+        fname.setClickable(true);
+        fname.setOnClickListener(v -> showHistory());
         findViewById(R.id.gear).setOnClickListener(v -> showSettings());
         findViewById(R.id.restart).setOnClickListener(v -> { seek(0); showUI(); });
         playBtn.setOnClickListener(v -> toggle());
@@ -306,9 +317,71 @@ public class MainActivity extends Activity {
         boolean ok = loadText(name, Srt.decode(data, prefs.getString("enc", "auto")), restore);
         if (ok && !restore) {
             rawBytes = data;
+            addHistory(name, data);
             try (java.io.FileOutputStream o = openFileOutput("last.bin", MODE_PRIVATE)) { o.write(data); } catch (Exception ignored) { }
         }
         return ok;
+    }
+
+    // ---------- history (last 10 subtitles, kept in app storage) ----------
+    private static final int HISTORY_MAX = 10;
+
+    private java.io.File historyDir() {
+        java.io.File d = new java.io.File(getFilesDir(), "history");
+        if (!d.exists()) d.mkdirs();
+        return d;
+    }
+
+    private void addHistory(String name, byte[] data) {
+        try {
+            String key = name + "|" + data.length + "|" + java.util.Arrays.hashCode(data);
+            String file = "h" + Integer.toHexString(key.hashCode()) + "_" + data.length + ".bin";
+            org.json.JSONArray old = new org.json.JSONArray(prefs.getString("history", "[]"));
+            org.json.JSONArray neu = new org.json.JSONArray();
+            neu.put(new org.json.JSONObject().put("k", key).put("n", name).put("t", System.currentTimeMillis()).put("f", file));
+            List<String> drop = new ArrayList<>();
+            for (int i = 0; i < old.length(); i++) {
+                org.json.JSONObject o = old.getJSONObject(i);
+                if (o.getString("k").equals(key)) continue;                   // same file again: moves to the top
+                if (neu.length() < HISTORY_MAX) neu.put(o); else drop.add(o.getString("f"));
+            }
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(historyDir(), file))) { out.write(data); }
+            for (String f : drop) new java.io.File(historyDir(), f).delete();
+            prefs.edit().putString("history", neu.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    private void showHistory() {
+        final org.json.JSONArray a;
+        try { a = new org.json.JSONArray(prefs.getString("history", "[]")); } catch (Exception e) { toast(getString(R.string.history_empty)); return; }
+        if (a.length() == 0) { toast(getString(R.string.history_empty)); return; }
+        int n = a.length();
+        String[] labels = new String[n + 2];
+        Runnable[] acts = new Runnable[n + 2];
+        for (int i = 0; i < n; i++) {
+            try {
+                final org.json.JSONObject o = a.getJSONObject(i);
+                final String name = o.getString("n"), file = o.getString("f");
+                labels[i] = (name.equals(curName) ? "✓  " : "") + name;
+                acts[i] = () -> {
+                    try (InputStream in = new java.io.FileInputStream(new java.io.File(historyDir(), file))) {
+                        ByteArrayOutputStream out = new ByteArrayOutputStream();
+                        byte[] buf = new byte[16384];
+                        int k;
+                        while ((k = in.read(buf)) > 0) out.write(buf, 0, k);
+                        loadBytes(name, out.toByteArray(), false);
+                    } catch (Exception e) { toast(getString(R.string.open_failed)); }
+                };
+            } catch (Exception e) { labels[i] = "?"; }
+        }
+        labels[n] = getString(R.string.history_clear);
+        acts[n] = () -> {
+            java.io.File[] fs = historyDir().listFiles();
+            if (fs != null) for (java.io.File f : fs) f.delete();
+            prefs.edit().remove("history").apply();
+        };
+        labels[n + 1] = getString(R.string.cancel);
+        cardDialog(getString(R.string.history_title), null, labels, acts, -1);
     }
 
     private byte[] readLast() {
@@ -700,6 +773,9 @@ public class MainActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(text(getString(R.string.search_title), 20, Color.WHITE, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView hist = chip("🕘", dp(44), 44, 18, v -> { d.dismiss(); showHistory(); });
+        hist.setBackground(chipBg(Color.TRANSPARENT, C_ACCENT, 22));
+        head.addView(hist);
         TextView acct = chip("👤", dp(44), 44, 18, v -> { d.dismiss(); showAccountDialog(true); });
         acct.setBackground(chipBg(Color.TRANSPARENT, C_ACCENT, 22));
         head.addView(acct);
@@ -918,33 +994,68 @@ public class MainActivity extends Activity {
         toast(getString(R.string.sync_off));
     }
 
+    private boolean isPlaying(android.media.session.MediaController m) {
+        android.media.session.PlaybackState st = m.getPlaybackState();
+        return st != null && st.getState() == android.media.session.PlaybackState.STATE_PLAYING;
+    }
+
+    private boolean syncPinned() { return prefs.getBoolean("syncPinned", false); }
+
+    /**
+     * Picks a player. Pinned (the user chose one by hand): only that app. Otherwise: the one that is playing
+     * (preferring the last used), else the last used, else the only one.
+     */
     private void chooseAndAttach(boolean allowDialog) {
         List<android.media.session.MediaController> c = sync.candidates();
         if (c.isEmpty()) { if (allowDialog) toast(getString(R.string.sync_waiting)); return; }
-        android.media.session.MediaController pick = null;
         String pref = prefs.getString("syncPkg", null);
-        for (android.media.session.MediaController m : c) if (m.getPackageName().equals(pref)) pick = m;
-        if (pick == null) {
-            List<android.media.session.MediaController> playingNow = new ArrayList<>();
-            for (android.media.session.MediaController m : c) {
-                android.media.session.PlaybackState st = m.getPlaybackState();
-                if (st != null && st.getState() == android.media.session.PlaybackState.STATE_PLAYING) playingNow.add(m);
-            }
-            if (playingNow.size() == 1) pick = playingNow.get(0);
-            else if (c.size() == 1) pick = c.get(0);
+        android.media.session.MediaController pick = null;
+        if (syncPinned()) {
+            for (android.media.session.MediaController m : c) if (m.getPackageName().equals(pref)) pick = m;
+        } else {
+            for (android.media.session.MediaController m : c)
+                if (isPlaying(m) && (pick == null || m.getPackageName().equals(pref))) pick = m;
+            if (pick == null) for (android.media.session.MediaController m : c) if (m.getPackageName().equals(pref)) pick = m;
+            if (pick == null && c.size() == 1) pick = c.get(0);
         }
         if (pick != null) { attachTo(pick); return; }
-        if (!allowDialog) return;
-        // several players: let the user choose
-        String[] labels = new String[c.size() + 1];
-        Runnable[] acts = new Runnable[c.size() + 1];
+        if (allowDialog) showPlayerPicker();
+    }
+
+    private long lastAutoSwitch;
+
+    /** Not pinned: when the connected player is not playing but another one is, follow the one that plays. */
+    private void autoSwitchTick() {
+        long now = SystemClock.uptimeMillis();
+        if (now - lastAutoSwitch < 1500) return;
+        lastAutoSwitch = now;
+        if (syncPinned()) return;
+        android.media.session.MediaController cur = sync.current();
+        if (cur != null && isPlaying(cur)) return;
+        for (android.media.session.MediaController m : sync.candidates()) {
+            if (isPlaying(m) && (cur == null || !m.getPackageName().equals(cur.getPackageName()))) { attachTo(m); return; }
+        }
+    }
+
+    /** Lists every active player so the user can switch (e.g. from YouTube to Web Video Caster). */
+    private void showPlayerPicker() {
+        if (!sync.isWanted()) { startSync(); return; }
+        List<android.media.session.MediaController> c = sync.candidates();
+        if (c.isEmpty()) { toast(getString(R.string.sync_waiting)); return; }
+        android.media.session.MediaController cur = sync.current();
+        String[] labels = new String[c.size() + 2];
+        Runnable[] acts = new Runnable[c.size() + 2];
+        labels[0] = getString(R.string.sync_auto) + (syncPinned() ? "" : "  ✓");
+        acts[0] = () -> { prefs.edit().putBoolean("syncPinned", false).apply(); lastAutoSwitch = 0; chooseAndAttach(false); };
         for (int i = 0; i < c.size(); i++) {
             final android.media.session.MediaController m = c.get(i);
             String t = PlayerSync.titleOf(m);
-            labels[i] = sync.labelOf(m) + (t.isEmpty() ? "" : "  —  " + t);
-            acts[i] = () -> attachTo(m);
+            boolean isCur = cur != null && m.getPackageName().equals(cur.getPackageName());
+            labels[i + 1] = (isPlaying(m) ? "▶  " : "⏸  ") + sync.labelOf(m) + (t.isEmpty() ? "" : "  —  " + t)
+                    + (isCur && syncPinned() ? "  ✓" : "");
+            acts[i + 1] = () -> { prefs.edit().putBoolean("syncPinned", true).apply(); attachTo(m); };
         }
-        labels[c.size()] = getString(R.string.cancel);
+        labels[c.size() + 1] = getString(R.string.cancel);
         cardDialog(getString(R.string.pick_player), null, labels, acts, -1);
     }
 
@@ -965,8 +1076,8 @@ public class MainActivity extends Activity {
 
     private void showSyncStatus() {
         cardDialog(getString(R.string.sync_title), syncStatus(),
-                new String[]{getString(R.string.sync_stop), getString(R.string.cancel)},
-                new Runnable[]{this::stopSync, null}, 0);
+                new String[]{getString(R.string.sync_change), getString(R.string.sync_stop), getString(R.string.cancel)},
+                new Runnable[]{this::showPlayerPicker, this::stopSync, null}, 0);
     }
 
     private void showAccessDialog() {
@@ -1012,6 +1123,8 @@ public class MainActivity extends Activity {
         for (int i = 0; i < labels.length; i++) {
             final int idx = i;
             TextView b = chip(labels[i], -1, 48, 16, v -> { d.dismiss(); if (actions[idx] != null) actions[idx].run(); });
+            b.setSingleLine(true);
+            b.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
             b.setBackground(chipBg(i == primary ? C_ACCENT : C_FIELD, C_ACCENT, 12));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48));
             lp.topMargin = dp(i == 0 ? 18 : 10);
@@ -1165,6 +1278,11 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams sbl = new LinearLayout.LayoutParams(-1, dp(38));
         sbl.topMargin = dp(6);
         syncBox.addView(sb, sbl);
+        if (sync.isWanted()) {
+            TextView ch = chip(getString(R.string.sync_change), -1, 38, 14, v -> { d.dismiss(); showPlayerPicker(); });
+            ch.setBackground(chipBg(C_FIELD, C_ACCENT, 12));
+            syncBox.addView(ch, mt0(38, 6));
+        }
         section(card, getString(R.string.sync_title), syncBox);
 
         // font size  [ − | 100% | + ]
@@ -1391,7 +1509,9 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT < 28) return;
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             DisplayCutout c = insets.getDisplayCutout();
-            if (c != null) v.setPadding(c.getSafeInsetLeft(), c.getSafeInsetTop(), c.getSafeInsetRight(), c.getSafeInsetBottom());
+            // same inset on both sides, so a camera cut-out on one side can't push the text off-centre
+            int side = c != null ? Math.max(c.getSafeInsetLeft(), c.getSafeInsetRight()) : 0;
+            if (c != null) v.setPadding(side, c.getSafeInsetTop(), side, c.getSafeInsetBottom());
             else v.setPadding(0, 0, 0, 0);
             return insets;
         });

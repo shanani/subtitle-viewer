@@ -79,14 +79,14 @@
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
-                <TextView style="@style/Small" android:text="Subtitles earlier" />
+                <TextView style="@style/Small" android:text="متأخرة؟" />
                 <Button android:id="@+id/offM2" style="@style/Btn" android:text="−2" />
                 <Button android:id="@+id/offM05" style="@style/Btn" android:text="−0.5" />
                 <TextView android:id="@+id/offV" style="@style/Small" android:minWidth="56dp"
                     android:gravity="center" android:text="0.0s" android:textColor="#FFFFFF" />
                 <Button android:id="@+id/offP05" style="@style/Btn" android:text="+0.5" />
                 <Button android:id="@+id/offP2" style="@style/Btn" android:text="+2" />
-                <TextView style="@style/Small" android:text="later" />
+                <TextView style="@style/Small" android:text="متقدمة؟" />
                 <Button android:id="@+id/offReset" style="@style/Btn" android:text="0" />
             </LinearLayout>
         </HorizontalScrollView>

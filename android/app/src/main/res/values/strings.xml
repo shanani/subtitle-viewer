@@ -59,6 +59,11 @@
     <string name="no_direct_link">ما في رابط تنزيل متاح لهذه الترجمة</string>
     <string name="encoding">ترميز الملف (إذا الحروف ظاهرة غلط)</string>
     <string name="enc_reopen">افتح ملف الترجمة مرة ثانية ليتطبق الترميز</string>
+    <string name="sync_change">🔁 تغيير المشغّل</string>
+    <string name="sync_auto">🔄 تلقائي (اللي يشتغل الآن)</string>
+    <string name="history_title">🕘 الترجمات السابقة</string>
+    <string name="history_empty">ما في ترجمات محفوظة بعد</string>
+    <string name="history_clear">🗑 مسح السجل</string>
     <string name="os_quota">انتهت حصة التنزيل اليومية لحسابك</string>
     <string name="os_rate">طلبات كثيرة، جرّب بعد شوي</string>
     <string name="os_net">تعذّر الاتصال بالإنترنت</string>
